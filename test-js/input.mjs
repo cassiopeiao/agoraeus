@@ -1,0 +1,11 @@
+import { Client } from "@colyseus/sdk";
+const client = new Client("ws://127.0.0.1:2567");
+const room = await client.joinOrCreate("chat");
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+await sleep(200);
+room.connection.send(new Uint8Array([19, 1, 2, 3]));
+room.connection.send(new Uint8Array([0x40 | 20, 9, 8]));
+room.connection.send(new Uint8Array([16, 0xa4, 0x74, 0x65, 0x73, 0x74, 7, 8]));
+await sleep(300);
+console.log("MESSAGES", JSON.stringify(room.state.messages.slice(-3)));
+await room.leave();

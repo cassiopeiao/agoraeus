@@ -1,0 +1,35 @@
+# Rust build output
+/target/
+**/*.rs.bk
+*.pdb
+
+# Coverage / profiling
+/coverage/
+*.profraw
+*.profdata
+
+# Node.js (official SDK compatibility harness)
+/test-js/node_modules/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Redis runtime data
+*.rdb
+appendonly.aof
+
+# Editors and OS metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

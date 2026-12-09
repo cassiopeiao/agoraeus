@@ -1,0 +1,11 @@
+import { Client } from '@colyseus/sdk';
+const client = new Client('ws://127.0.0.1:2567');
+const room = await client.joinOrCreate('chat');
+let changes = 0;
+room.onStateChange((state) => { changes++; });
+const count = Number(process.env.STRESS_COUNT ?? 300);
+for (let i = 0; i < count; i++) room.send('chat', { text: `m${i}` });
+await new Promise((r) => setTimeout(r, 2500));
+const last = room.state.messages.at(-1);
+console.log(JSON.stringify({ changes, count: room.state.messages.length, last, isObject: !!last && !Array.isArray(last) }));
+await room.leave();

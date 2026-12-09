@@ -1,0 +1,17 @@
+import { Client } from "@colyseus/sdk";
+const a = new Client("http://127.0.0.1:2567");
+const b = new Client("http://127.0.0.1:2568");
+const room = await a.joinOrCreate("chat");
+await new Promise((r) => setTimeout(r, 200));
+const token = room.reconnectionToken;
+const roomId = room.roomId;
+const sessionId = room.sessionId;
+console.log("JOINED", roomId, sessionId);
+room.connection.transport.ws.close();
+await new Promise((r) => setTimeout(r, 600));
+const room2 = await b.reconnect(token);
+console.log("RECONNECTED", room2.roomId === roomId, room2.sessionId === sessionId);
+await new Promise((r) => setTimeout(r, 300));
+console.log("STATE", JSON.stringify(room2.state).slice(0, 200));
+room2.leave();
+process.exit(0);

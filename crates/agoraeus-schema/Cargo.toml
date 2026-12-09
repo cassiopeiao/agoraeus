@@ -1,0 +1,21 @@
+[package]
+name = "agoraeus-schema"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/agoraeus-schema"
+description = "Colyseus Schema v5-compatible reflection, collections and delta encoding."
+keywords = ["colyseus", "schema", "serialization", "game-development"]
+categories = ["game-development", "encoding"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+agoraeus-derive = { workspace = true }
+serde_json = { workspace = true }
+
+[features]
+default = []

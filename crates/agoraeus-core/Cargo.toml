@@ -1,0 +1,32 @@
+[package]
+name = "agoraeus-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/agoraeus-core"
+description = "Room runtime, matchmaking and Redis presence for agoraeus."
+keywords = ["colyseus", "game-server", "matchmaking", "websocket"]
+categories = ["game-development", "network-programming"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+async-trait.workspace = true
+agoraeus-schema.workspace = true
+agoraeus-protocol.workspace = true
+dashmap.workspace = true
+futures-util = { workspace = true, optional = true }
+redis = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[features]
+default = []
+redis = ["dep:redis", "dep:futures-util", "dep:thiserror"]

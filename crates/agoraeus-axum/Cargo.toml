@@ -1,0 +1,37 @@
+[package]
+name = "agoraeus-axum"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/agoraeus-axum"
+description = "Axum HTTP and WebSocket transport for agoraeus."
+keywords = ["colyseus", "axum", "websocket", "game-server"]
+categories = ["game-development", "network-programming", "web-programming::websocket"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+async-trait.workspace = true
+agoraeus-core.workspace = true
+redis = { workspace = true, optional = true }
+agoraeus-protocol.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+agoraeus-client.workspace = true
+agoraeus-schema.workspace = true
+uuid.workspace = true
+
+[features]
+default = []
+redis = ["agoraeus-core/redis", "dep:redis"]

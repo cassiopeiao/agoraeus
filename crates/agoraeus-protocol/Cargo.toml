@@ -1,0 +1,17 @@
+[package]
+name = "agoraeus-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/agoraeus-protocol"
+description = "Colyseus wire protocol and msgpack codec."
+keywords = ["colyseus", "protocol", "msgpack", "websocket"]
+categories = ["game-development", "network-programming"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+serde_json = { workspace = true }

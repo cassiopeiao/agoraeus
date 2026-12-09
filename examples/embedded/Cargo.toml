@@ -1,0 +1,20 @@
+[package]
+name = "agoraeus-embedded-example"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "embedded"
+path = "src/main.rs"
+
+[dependencies]
+agoraeus-axum.workspace = true
+agoraeus-core.workspace = true
+agoraeus-schema.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

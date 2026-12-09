@@ -1,0 +1,22 @@
+[package]
+name = "agoraeus-derive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/agoraeus-derive"
+description = "Derive macros for agoraeus-schema."
+keywords = ["colyseus", "schema", "derive", "macros"]
+categories = ["game-development", "development-tools::procedural-macro-helpers"]
+
+[lib]
+proc-macro = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+proc-macro2 = { workspace = true }
+quote = { workspace = true }
+syn = { workspace = true }
