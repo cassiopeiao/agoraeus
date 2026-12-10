@@ -1,0 +1,26 @@
+[package]
+name = "agoraeus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/agoraeus"
+description = "Facade crate for the agoraeus Colyseus-compatible server stack."
+keywords = ["colyseus", "game-server", "axum", "websocket"]
+categories = ["game-development", "network-programming", "web-programming::websocket"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["axum"]
+axum = ["dep:agoraeus-axum"]
+redis = ["agoraeus-core/redis", "agoraeus-axum?/redis"]
+
+[dependencies]
+agoraeus-core.workspace = true
+agoraeus-schema.workspace = true
+agoraeus-protocol.workspace = true
+agoraeus-client.workspace = true
+agoraeus-axum = { workspace = true, optional = true }

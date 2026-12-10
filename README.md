@@ -31,8 +31,41 @@ layer share only concurrent maps and atomic counters.
 | `agoraeus-core` | `Room` trait, per-room actor, seat reservations, matchmaking |
 | `agoraeus-axum` | axum HTTP + WebSocket transport and `Server` |
 | `agoraeus-client` | Native Rust client |
+| `agoraeus` | Facade crate; re-exports the stack and gates the HTTP transport |
 | `examples/chat` | Small chat room used by the JS compatibility tests |
 | `examples/embedded` | Mounts the game router inside an existing axum application |
+
+## Facade crate
+
+Use the `agoraeus` facade when you want one dependency and a stable module layout:
+
+```toml
+[dependencies]
+agoraeus = "0.1.0" # axum transport enabled by default
+```
+
+```rust
+use agoraeus::axum::Server;
+use agoraeus::core::{Client, Room, Value};
+use agoraeus::schema::{ArraySchema, Schema};
+```
+
+The facade exposes `agoraeus::core`, `agoraeus::schema`, `agoraeus::protocol`,
+`agoraeus::client`, and, with the default `axum` feature, `agoraeus::axum`.
+`agoraeus::prelude::*` re-exports the common traits and types.
+
+Transport integrations are features, so other HTTP layers can be added later without
+changing the runtime API. To use the runtime without an HTTP server:
+
+```toml
+agoraeus = { version = "0.1.0", default-features = false }
+```
+
+Enable Redis matchmaking with:
+
+```toml
+agoraeus = { version = "0.1.0", features = ["axum", "redis"] }
+```
 
 ## Quick start
 

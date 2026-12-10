@@ -3,6 +3,17 @@
 version = 4
 
 [[package]]
+name = "agoraeus"
+version = "0.1.0"
+dependencies = [
+ "agoraeus-axum",
+ "agoraeus-client",
+ "agoraeus-core",
+ "agoraeus-protocol",
+ "agoraeus-schema",
+]
+
+[[package]]
 name = "agoraeus-axum"
 version = "0.1.0"
 dependencies = [
