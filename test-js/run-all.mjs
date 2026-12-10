@@ -7,6 +7,7 @@ const local = [
   "typed-input-unreliable.mjs",
   "long-values.mjs",
   "patch.mjs",
+  "validation.mjs",
   "reconnect.mjs",
   "stress.mjs",
 ];

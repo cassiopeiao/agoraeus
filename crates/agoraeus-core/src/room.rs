@@ -467,6 +467,18 @@ pub trait Room: Send + 'static {
     /// actor boundary so one bad message does not take down the room task.
     async fn on_uncaught_exception(&mut self, _message: String) {}
 
+    /// Validates a decoded `ROOM_DATA` payload before [`Room::on_message`].
+    /// Returning `Err` closes the client with `WITH_ERROR` (4002), matching
+    /// Colyseus' validator behavior.
+    fn validate_message(
+        &self,
+        _client: &Client,
+        _message_type: &MessageType,
+        _data: &Value,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Handles a decoded `ROOM_DATA` payload. The actor awaits this method, so
     /// implementations may perform database or network I/O. Commands for the
     /// same room are queued while it runs.
@@ -1117,6 +1129,15 @@ pub async fn spawn_room(
                                 }
                                 Ok(ClientFrame::RoomData { message_type, data }) => {
                                     let client = record.client.clone();
+                                    if let Err(reason) =
+                                        room.validate_message(&client, &message_type, &data)
+                                    {
+                                        client.close(
+                                            agoraeus_protocol::close_code::WITH_ERROR,
+                                            reason,
+                                        );
+                                        continue;
+                                    }
                                     let result = std::panic::AssertUnwindSafe(
                                         room.on_message(&client, &message_type, &data),
                                     )

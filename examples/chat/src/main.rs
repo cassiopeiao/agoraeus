@@ -134,6 +134,19 @@ impl Room for ChatRoom {
         self.push("server", format!("{} left", client.session_id));
     }
 
+    fn validate_message(
+        &self,
+        _client: &Client,
+        message_type: &MessageType,
+        _data: &Value,
+    ) -> Result<(), String> {
+        if matches!(message_type, MessageType::String(value) if value == "bad") {
+            Err("rejected by validator".into())
+        } else {
+            Ok(())
+        }
+    }
+
     async fn on_message(&mut self, client: &Client, message_type: &MessageType, data: &Value) {
         tracing::debug!(?message_type, ?data, "chat message");
         let MessageType::String(kind) = message_type else {
