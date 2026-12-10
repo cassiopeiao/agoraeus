@@ -158,6 +158,7 @@ pub struct ClientInfo {
 #[derive(Clone)]
 pub struct RoomContext {
     room_id: Arc<RwLock<String>>,
+    room_name: String,
     tx: mpsc::UnboundedSender<RoomCommand>,
     clients: Arc<RwLock<Vec<ClientInfo>>>,
     max_clients: Arc<AtomicUsize>,
@@ -171,6 +172,10 @@ pub struct RoomContext {
 impl RoomContext {
     pub fn room_id(&self) -> String {
         self.room_id.read().expect("room id lock poisoned").clone()
+    }
+
+    pub fn room_name(&self) -> &str {
+        &self.room_name
     }
 
     /// Override the room id during `on_create`, mirroring Colyseus'
@@ -891,6 +896,7 @@ pub async fn spawn_room(
     let room_id = Arc::new(RwLock::new(room_id));
     room.set_context(RoomContext {
         room_id: room_id.clone(),
+        room_name: name.clone(),
         tx: tx.clone(),
         clients: clients_view.clone(),
         max_clients: max_clients.clone(),

@@ -211,7 +211,8 @@ Colyseus' room-level checks.
 
 ### Broadcasting and connected clients
 
-Store the `RoomContext` passed to `Room::set_context` before `on_create`:
+Store the `RoomContext` passed to `Room::set_context` before `on_create`. It exposes `room_id()`,
+`room_name()`, `clients()`, `broadcast*`, `send_to*`, timers, and the room-control helpers:
 
 ```rust
 struct ChatRoom {
