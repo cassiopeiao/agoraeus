@@ -264,6 +264,23 @@ impl RoomContext {
             .find(|client| client.session_id == session_id)
     }
 
+    /// Send a message to one client. `after_patch` defers it until the next
+    /// state patch has been written, matching `{ afterNextPatch: true }`.
+    pub fn send_to(
+        &self,
+        client: &Client,
+        message_type: impl Into<MessageType>,
+        data: Option<Value>,
+        after_patch: bool,
+    ) {
+        let _ = self.tx.send(RoomCommand::Send {
+            session_id: client.session_id.clone(),
+            message_type: message_type.into(),
+            data,
+            after_patch,
+        });
+    }
+
     fn send_broadcast(
         &self,
         message_type: MessageType,
@@ -489,6 +506,12 @@ pub(crate) enum RoomCommand {
         except: Option<String>,
         after_patch: bool,
     },
+    Send {
+        session_id: String,
+        message_type: MessageType,
+        data: Option<Value>,
+        after_patch: bool,
+    },
     Timer {
         id: u64,
     },
@@ -505,6 +528,29 @@ fn sync_clients(connected: &HashMap<String, ClientRecord>, view: &RwLock<Vec<Cli
         })
         .collect();
     *view.write().expect("room clients lock poisoned") = snapshot;
+}
+
+fn send_to(
+    connected: &mut HashMap<String, ClientRecord>,
+    session_id: &str,
+    message_type: &MessageType,
+    data: Option<&Value>,
+) {
+    let Some(record) = connected.get_mut(session_id) else {
+        return;
+    };
+    let frame = Arc::new(match data {
+        Some(value) => match message_type {
+            MessageType::String(kind) => agoraeus_protocol::encode_room_data(kind, value),
+            MessageType::Number(kind) => agoraeus_protocol::encode_room_data_number(*kind, value),
+        },
+        None => agoraeus_protocol::encode_room_data_empty(message_type),
+    });
+    if record.joined {
+        record.client.send_shared(frame);
+    } else {
+        record.pending.push(frame);
+    }
 }
 
 fn broadcast_to(
@@ -771,6 +817,7 @@ pub async fn spawn_room(
         let mut next_ref: u64 = 0;
         let mut last_snapshot: Option<agoraeus_schema::Snapshot> = None;
         let mut after_patch: Vec<(MessageType, Option<Value>, Option<String>)> = Vec::new();
+        let mut after_patch_sends: Vec<(String, MessageType, Option<Value>)> = Vec::new();
         let mut ticker = tokio::time::interval_at(
             Instant::now() + Duration::from_millis(patch_ms),
             Duration::from_millis(patch_ms),
@@ -1160,6 +1207,13 @@ pub async fn spawn_room(
                                 broadcast_to(&mut connected, &message_type, data.as_ref(), except.as_deref());
                             }
                         }
+                        RoomCommand::Send { session_id, message_type, data, after_patch: later } => {
+                            if later {
+                                after_patch_sends.push((session_id, message_type, data));
+                            } else {
+                                send_to(&mut connected, &session_id, &message_type, data.as_ref());
+                            }
+                        }
                         RoomCommand::Timer { id } => {
                             if let Err(payload) = guard(room.on_timer(id)).await {
                                 room.on_uncaught_exception(panic_message(payload)).await;
@@ -1233,6 +1287,9 @@ pub async fn spawn_room(
                     }
                     for (message_type, data, except) in after_patch.drain(..) {
                         broadcast_to(&mut connected, &message_type, data.as_ref(), except.as_deref());
+                    }
+                    for (session_id, message_type, data) in after_patch_sends.drain(..) {
+                        send_to(&mut connected, &session_id, &message_type, data.as_ref());
                     }
                 }
             }

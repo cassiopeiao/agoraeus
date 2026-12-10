@@ -237,6 +237,9 @@ changes and `set_auto_dispose(false)` for persistent rooms that should not be sw
 useful for heartbeat/ping timers. `Client::error(code, message)` sends a Colyseus `ERROR` frame
 without closing the connection, and `Client::leave()` performs a consented close.
 
+`context.send_to(&client, "type", None, true)` sends to a single client and can defer the frame
+until after the next state patch, matching `client.send(..., { afterNextPatch: true })`.
+
 With the `redis` feature, `RoomContext::presence()` exposes the shared Redis backend
 (`hget`/`hset`/`sadd`/`srem`/`smembers`) for presence and per-IP limits.
 
