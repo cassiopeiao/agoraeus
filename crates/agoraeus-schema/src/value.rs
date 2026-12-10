@@ -44,3 +44,13 @@ impl StateValue for f64 {
         FieldValue::Number(*self)
     }
 }
+
+impl StateValue for Option<String> {
+    fn value_type() -> ValueType {
+        ValueType::Primitive(PrimitiveType::String)
+    }
+
+    fn to_field_value(&self) -> FieldValue<'_> {
+        FieldValue::String(self.as_deref().unwrap_or(""))
+    }
+}

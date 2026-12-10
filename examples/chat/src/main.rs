@@ -30,6 +30,7 @@ struct ChatMeta {
     small: f32,
     flag: bool,
     tags: ArraySchema<String>,
+    note: Option<String>,
 }
 
 #[derive(Schema, Default)]
@@ -77,6 +78,7 @@ impl ChatRoom {
                     small: 2.5,
                     flag: true,
                     tags,
+                    note: None,
                 },
                 scores,
                 flags,
@@ -159,6 +161,7 @@ impl Room for ChatRoom {
                     small: 3.5,
                     flag: false,
                     tags: ArraySchema::new(),
+                    note: None,
                 };
             }
             "bump" => {

@@ -262,9 +262,10 @@ is used for `/rooms`, listings, and the WebSocket endpoint.
 ## Schema support
 
 `#[derive(Schema)]` supports primitives, nested schema references, `ArraySchema<T>`, `Vec<T>`,
-`MapSchema<T>`, `SetSchema<T>`, and `CollectionSchema<T>`. Field names and types are exposed to the
-client through the reflection handshake, so the official SDK constructs the same classes it would
-for a TypeScript room.
+`MapSchema<T>`, `SetSchema<T>`, and `CollectionSchema<T>`. `Option<String>` is supported for
+nullable string fields and encodes as an empty string on the wire, matching schema 5. Field names
+and types are exposed to the client through the reflection handshake, so the official SDK constructs
+the same classes it would for a TypeScript room.
 
 Schema inheritance follows Colyseus' class inheritance. Use `#[agoraeus(extends = Base)]` and a
 parent field marked with `#[agoraeus(parent)]`:
