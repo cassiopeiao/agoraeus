@@ -239,6 +239,8 @@ without closing the connection, and `Client::leave()` performs a consented close
 
 `context.send_to(&client, "type", None, true)` sends to a single client and can defer the frame
 until after the next state patch, matching `client.send(..., { afterNextPatch: true })`.
+`context.send_to_session(...)` is the same API for a session id from `context.clients()`, and
+`context.disconnect()` disposes the room and closes its connections (`this.disconnect()`).
 
 With the `redis` feature, `RoomContext::presence()` exposes the shared Redis backend
 (`hget`/`hset`/`sadd`/`srem`/`smembers`) for presence and per-IP limits.

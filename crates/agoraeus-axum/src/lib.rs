@@ -640,6 +640,31 @@ mod tests {
                 context.broadcast("timer", Value::Int(id as i64));
             }
         }
+
+        async fn on_message(
+            &mut self,
+            client: &RoomClient,
+            message_type: &MessageType,
+            _data: &Value,
+        ) {
+            let Some(context) = &self.context else {
+                return;
+            };
+            match message_type {
+                MessageType::String(kind) if kind == "direct" => {
+                    context.send_to_session(
+                        &client.session_id,
+                        "direct",
+                        Some(Value::Str("ok".into())),
+                        false,
+                    );
+                }
+                MessageType::String(kind) if kind == "destroy" => {
+                    context.disconnect();
+                }
+                _ => {}
+            }
+        }
     }
 
     #[async_trait::async_trait]
@@ -1584,5 +1609,53 @@ mod tests {
         );
         assert_eq!(event.1, Value::Int(7));
         room.leave().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn room_context_sends_directly_and_disposes_room() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = Server::new();
+        server.define("context", || Box::new(ContextRoom::new()));
+        tokio::spawn(async move {
+            let _ = server.listen_on(listener).await;
+        });
+
+        let client = agoraeus_client::Client::new(format!("http://{addr}"));
+        let mut room = client
+            .join_or_create("context", Value::Map(Vec::new()))
+            .await
+            .unwrap();
+        room.send("direct", &Value::Nil).await.unwrap();
+
+        let got = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                match room.next_event().await.unwrap() {
+                    Some(RoomEvent::Message {
+                        message_type: MessageType::String(kind),
+                        data,
+                    }) if kind == "direct" => break data,
+                    Some(_) => continue,
+                    None => panic!("closed before direct message"),
+                }
+            }
+        })
+        .await
+        .expect("direct message timed out");
+        assert_eq!(got, Value::Str("ok".into()));
+
+        room.send("destroy", &Value::Nil).await.unwrap();
+        let left = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                match room.next_event().await.unwrap() {
+                    Some(RoomEvent::Left) => break true,
+                    Some(_) => continue,
+                    None => break true,
+                }
+            }
+        })
+        .await
+        .expect("room did not close after destroy");
+        assert!(left);
     }
 }

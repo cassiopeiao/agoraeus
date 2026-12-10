@@ -273,12 +273,30 @@ impl RoomContext {
         data: Option<Value>,
         after_patch: bool,
     ) {
+        self.send_to_session(&client.session_id, message_type, data, after_patch);
+    }
+
+    /// Send a message to one session id, useful while iterating
+    /// [`RoomContext::clients`].
+    pub fn send_to_session(
+        &self,
+        session_id: impl Into<String>,
+        message_type: impl Into<MessageType>,
+        data: Option<Value>,
+        after_patch: bool,
+    ) {
         let _ = self.tx.send(RoomCommand::Send {
-            session_id: client.session_id.clone(),
+            session_id: session_id.into(),
             message_type: message_type.into(),
             data,
             after_patch,
         });
+    }
+
+    /// Dispose the room and close its connections, matching Colyseus'
+    /// `this.disconnect()` / `this.destroy()`.
+    pub fn disconnect(&self) {
+        let _ = self.tx.send(RoomCommand::Shutdown);
     }
 
     fn send_broadcast(
