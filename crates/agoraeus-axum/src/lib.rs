@@ -644,6 +644,10 @@ mod tests {
                         Value::Str("joined".into()),
                     )]),
                 );
+                context.set_timeout(Duration::from_millis(10), 9);
+                context.clear_timeout(9);
+                context.set_interval(Duration::from_millis(10), 10);
+                context.clear_interval(10);
                 context.set_timeout(Duration::from_millis(25), 7);
             }
             Ok(())

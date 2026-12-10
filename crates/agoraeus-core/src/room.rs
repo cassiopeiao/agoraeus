@@ -162,6 +162,7 @@ pub struct RoomContext {
     max_clients: Arc<AtomicUsize>,
     auto_dispose: Arc<AtomicBool>,
     control: RoomControl,
+    timers: Arc<std::sync::Mutex<std::collections::HashMap<u64, tokio::task::JoinHandle<()>>>>,
     #[cfg(feature = "redis")]
     presence: Option<Arc<crate::redis::RedisBackend>>,
 }
@@ -232,16 +233,18 @@ impl RoomContext {
     /// Invoke `Room::on_timer(id)` after the given delay.
     pub fn set_timeout(&self, delay: Duration, id: u64) {
         let tx = self.tx.clone();
-        tokio::spawn(async move {
+        let handle = tokio::spawn(async move {
             tokio::time::sleep(delay).await;
             let _ = tx.send(RoomCommand::Timer { id });
         });
+        self.replace_timer(id, handle);
     }
 
-    /// Invoke `Room::on_timer(id)` repeatedly until the room closes.
+    /// Invoke `Room::on_timer(id)` repeatedly until the room closes or
+    /// [`RoomContext::clear_interval`] is called.
     pub fn set_interval(&self, period: Duration, id: u64) {
         let tx = self.tx.clone();
-        tokio::spawn(async move {
+        let handle = tokio::spawn(async move {
             let mut ticker = tokio::time::interval(period);
             ticker.tick().await;
             loop {
@@ -251,6 +254,35 @@ impl RoomContext {
                 ticker.tick().await;
             }
         });
+        self.replace_timer(id, handle);
+    }
+
+    /// Cancel a timeout created by [`RoomContext::set_timeout`].
+    pub fn clear_timeout(&self, id: u64) {
+        self.clear_timer(id);
+    }
+
+    /// Cancel an interval created by [`RoomContext::set_interval`].
+    pub fn clear_interval(&self, id: u64) {
+        self.clear_timer(id);
+    }
+
+    pub fn clear_timer(&self, id: u64) {
+        if let Some(handle) = self
+            .timers
+            .lock()
+            .expect("room timers lock poisoned")
+            .remove(&id)
+        {
+            handle.abort();
+        }
+    }
+
+    fn replace_timer(&self, id: u64, handle: tokio::task::JoinHandle<()>) {
+        let mut timers = self.timers.lock().expect("room timers lock poisoned");
+        if let Some(previous) = timers.insert(id, handle) {
+            previous.abort();
+        }
     }
 
     /// Lock the room for new matchmaking joins. `joinById` still works,
@@ -829,6 +861,7 @@ pub async fn spawn_room(
         max_clients: max_clients.clone(),
         auto_dispose: auto_dispose.clone(),
         control: control.clone(),
+        timers: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
         #[cfg(feature = "redis")]
         presence,
     });
