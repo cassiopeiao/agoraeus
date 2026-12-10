@@ -267,6 +267,18 @@ impl MatchMaker {
         self.reserve(name, &room, options, auth).await
     }
 
+    /// Creates a room without reserving a seat. Useful for persistent rooms
+    /// created during application start-up.
+    pub async fn create_room_only(
+        &self,
+        name: &str,
+        options: Value,
+    ) -> Result<String, MatchMakeError> {
+        self.sweep_empty_rooms();
+        let handle = self.create_room(name, options).await?;
+        Ok(handle.room_id.clone())
+    }
+
     pub async fn create(
         &self,
         name: &str,
@@ -542,6 +554,16 @@ impl MatchMaker {
             .ok_or_else(|| MatchMakeError::no_handler(name))?;
         let room = factory.create();
         let room_id = Uuid::new_v4().to_string();
+        #[cfg(feature = "redis")]
+        let handle = spawn_room(
+            room,
+            room_id.clone(),
+            name.to_string(),
+            self.process_id.clone(),
+            options,
+            self.redis.clone(),
+        );
+        #[cfg(not(feature = "redis"))]
         let handle = spawn_room(
             room,
             room_id.clone(),

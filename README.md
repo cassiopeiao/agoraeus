@@ -236,6 +236,12 @@ changes and `set_auto_dispose(false)` for persistent rooms that should not be sw
 useful for heartbeat/ping timers. `Client::error(code, message)` sends a Colyseus `ERROR` frame
 without closing the connection, and `Client::leave()` performs a consented close.
 
+With the `redis` feature, `RoomContext::presence()` exposes the shared Redis backend
+(`hget`/`hset`/`sadd`/`srem`/`smembers`) for presence and per-IP limits.
+
+`Server::create_room(name, options).await` creates a persistent room without reserving a seat;
+use it from start-up code for rooms that must exist before the first client joins.
+
 ## Schema support
 
 `#[derive(Schema)]` supports primitives, nested schema references, `ArraySchema<T>`, `Vec<T>`,

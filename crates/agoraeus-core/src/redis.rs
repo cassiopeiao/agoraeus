@@ -319,6 +319,35 @@ impl RedisBackend {
         Ok(())
     }
 
+    /// Read a hash field. Exposed to rooms through `RoomContext::presence`.
+    pub async fn hget(&self, key: &str, field: &str) -> Result<Option<String>, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.hget(key, field)).await
+    }
+
+    pub async fn hset(&self, key: &str, field: &str, value: &str) -> Result<(), RedisError> {
+        let mut connection = self.commands.clone();
+        let _: () = timed(connection.hset(key, field, value)).await?;
+        Ok(())
+    }
+
+    pub async fn sadd(&self, key: &str, member: &str) -> Result<(), RedisError> {
+        let mut connection = self.commands.clone();
+        let _: () = timed(connection.sadd(key, member)).await?;
+        Ok(())
+    }
+
+    pub async fn srem(&self, key: &str, member: &str) -> Result<(), RedisError> {
+        let mut connection = self.commands.clone();
+        let _: () = timed(connection.srem(key, member)).await?;
+        Ok(())
+    }
+
+    pub async fn smembers(&self, key: &str) -> Result<Vec<String>, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.smembers(key)).await
+    }
+
     pub async fn upsert_listing(&self, listing: &RoomListing) -> Result<(), RedisError> {
         let payload = serde_json::to_string(listing)?;
         let mut connection = self.commands.clone();

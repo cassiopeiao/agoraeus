@@ -108,6 +108,16 @@ impl Server {
         self.router::<S>().layer(CorsLayer::permissive())
     }
 
+    /// Creates a room without reserving a seat, for persistent rooms created
+    /// from application start-up code.
+    pub async fn create_room(
+        &self,
+        name: &str,
+        options: Value,
+    ) -> Result<String, agoraeus_core::MatchMakeError> {
+        self.matchmaker.create_room_only(name, options).await
+    }
+
     /// Stops local room actors and removes this process's Redis listings.
     pub async fn shutdown(&self) {
         self.matchmaker.shutdown().await;
@@ -976,6 +986,17 @@ mod tests {
         assert_eq!(ack["items"], serde_json::json!([7, 9]));
         assert_eq!(ack["scores"], serde_json::json!({"a": 1, "b": 2}));
         room.leave().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn creates_a_persistent_room_without_a_seat() {
+        let server = Server::new();
+        server.define("persistent", || Box::new(TestRoom::new()));
+        let room_id = server.create_room("persistent", Value::Nil).await.unwrap();
+        let rooms = server.matchmaker().list_rooms().await;
+        assert!(rooms.iter().any(|room| room.room_id == room_id));
+        assert_eq!(server.matchmaker().room(&room_id).unwrap().slot_count(), 0);
+        server.shutdown().await;
     }
 
     #[tokio::test]

@@ -160,6 +160,8 @@ pub struct RoomContext {
     clients: Arc<RwLock<Vec<ClientInfo>>>,
     max_clients: Arc<AtomicUsize>,
     auto_dispose: Arc<AtomicBool>,
+    #[cfg(feature = "redis")]
+    presence: Option<Arc<crate::redis::RedisBackend>>,
 }
 
 impl RoomContext {
@@ -240,6 +242,12 @@ impl RoomContext {
                 ticker.tick().await;
             }
         });
+    }
+
+    /// Redis presence backend shared with matchmaking, when configured.
+    #[cfg(feature = "redis")]
+    pub fn presence(&self) -> Option<Arc<crate::redis::RedisBackend>> {
+        self.presence.clone()
     }
 
     pub fn client(&self, session_id: &str) -> Option<ClientInfo> {
@@ -698,6 +706,7 @@ pub fn spawn_room(
     name: String,
     process_id: String,
     options: Value,
+    #[cfg(feature = "redis")] presence: Option<Arc<crate::redis::RedisBackend>>,
 ) -> RoomHandle {
     let max_clients = Arc::new(AtomicUsize::new(room.max_clients()));
     let auto_dispose = Arc::new(AtomicBool::new(true));
@@ -715,6 +724,8 @@ pub fn spawn_room(
         clients: clients_view.clone(),
         max_clients: max_clients.clone(),
         auto_dispose: auto_dispose.clone(),
+        #[cfg(feature = "redis")]
+        presence,
     });
     let handle = RoomHandle {
         room_id: room_id.clone(),
