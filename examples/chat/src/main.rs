@@ -150,7 +150,7 @@ impl Room for ChatRoom {
         Ok(())
     }
 
-    async fn on_leave(&mut self, client: &Client, _consented: bool) {
+    async fn on_leave(&mut self, client: &Client, _code: Option<u16>) {
         self.push("server", format!("{} left", client.session_id));
     }
 

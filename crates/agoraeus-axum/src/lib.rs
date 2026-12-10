@@ -736,9 +736,9 @@ mod tests {
             }
         }
 
-        async fn on_leave(&mut self, _client: &RoomClient, consented: bool) {
+        async fn on_leave(&mut self, _client: &RoomClient, code: Option<u16>) {
             self.state.items.push(Item {
-                text: if consented {
+                text: if code == Some(agoraeus_protocol::close_code::CONSENTED) {
                     "left-consented"
                 } else {
                     "left-expired"

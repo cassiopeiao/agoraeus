@@ -438,9 +438,7 @@ pub trait Room: Send + 'static {
         Ok(())
     }
 
-    async fn on_leave(&mut self, _client: &Client, _consented: bool) {
-        let _ = _consented;
-    }
+    async fn on_leave(&mut self, _client: &Client, _code: Option<u16>) {}
 
     /// Called when a joined client's transport drops without a consented
     /// `LEAVE_ROOM`. The seat may still reconnect during the reconnection
@@ -1129,7 +1127,7 @@ pub async fn spawn_room(
                                     clients.store(connected.len(), Ordering::Relaxed);
                                     sync_clients(&connected, &clients_view);
                                     decrement_slot(&slots);
-                                    if let Err(payload) = guard(room.on_leave(&client, true)).await {
+                                    if let Err(payload) = guard(room.on_leave(&client, Some(agoraeus_protocol::close_code::CONSENTED))).await {
                                         room.on_uncaught_exception(panic_message(payload)).await;
                                     }
                                 }
@@ -1296,7 +1294,7 @@ pub async fn spawn_room(
                                         }
                                         if consented {
                                             if let Err(payload) =
-                                                guard(room.on_leave(&record.client, true)).await
+                                                guard(room.on_leave(&record.client, Some(agoraeus_protocol::close_code::CONSENTED))).await
                                             {
                                                 room.on_uncaught_exception(panic_message(payload)).await;
                                             }
@@ -1308,7 +1306,7 @@ pub async fn spawn_room(
                                                 .map(|duration| now + duration);
                                             if reconnection.is_none()
                                                 && let Err(payload) =
-                                                    guard(room.on_leave(&record.client, false)).await
+                                                    guard(room.on_leave(&record.client, code)).await
                                             {
                                                 room.on_uncaught_exception(panic_message(payload)).await;
                                             }
@@ -1318,7 +1316,7 @@ pub async fn spawn_room(
                                         }
                                     } else {
                                         if let Err(payload) =
-                                            guard(room.on_leave(&record.client, consented)).await
+                                            guard(room.on_leave(&record.client, code.or(consented.then_some(agoraeus_protocol::close_code::CONSENTED)))).await
                                         {
                                             room.on_uncaught_exception(panic_message(payload)).await;
                                         }
@@ -1390,7 +1388,7 @@ pub async fn spawn_room(
                             continue;
                         };
                         decrement_slot(&slots);
-                        if let Err(payload) = guard(room.on_leave(&client, false)).await {
+                        if let Err(payload) = guard(room.on_leave(&client, None)).await {
                             room.on_uncaught_exception(panic_message(payload)).await;
                         }
                     }
