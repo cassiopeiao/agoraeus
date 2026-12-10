@@ -1,6 +1,6 @@
-//! Facade crate for the `agoraeus` Colyseus-compatible server stack.
+//! Colyseus-compatible Rust server stack.
 //!
-//! The facade keeps the transport layer replaceable:
+//! The transport layer is replaceable:
 //!
 //! - [`core`] — rooms, matchmaking, seat reservations and Redis presence
 //! - [`schema`] — `#[derive(Schema)]`, collections and binary encoding

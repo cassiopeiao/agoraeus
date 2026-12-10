@@ -3,11 +3,11 @@ name = "agoraeus"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-readme.workspace = true
+readme = "README.md"
 rust-version.workspace = true
 documentation = "https://docs.rs/agoraeus"
 repository = "https://github.com/cassiopeiao/agoraeus"
-description = "Facade crate for the agoraeus Colyseus-compatible server stack."
+description = "Colyseus-compatible Rust server stack."
 keywords = ["colyseus", "game-server", "axum", "websocket"]
 categories = ["game-development", "network-programming", "web-programming::websocket"]
 

@@ -31,14 +31,12 @@ layer share only concurrent maps and atomic counters.
 | `agoraeus-core` | `Room` trait, per-room actor, seat reservations, matchmaking |
 | `agoraeus-axum` | axum HTTP + WebSocket transport and `Server` |
 | `agoraeus-client` | Native Rust client |
-| `agoraeus` | Facade crate; re-exports the stack and gates the HTTP transport |
+| `agoraeus` | Re-exports the runtime, schema, protocol and client crates |
 | `examples/chat` | Small chat room used by the JS compatibility tests |
 | `examples/embedded` | Mounts the game router inside an existing axum application |
 | `examples/funkin` | Funkin-Online-Server lobby/game room port (no HTTP or database layer) |
 
-## Facade crate
-
-Use the `agoraeus` facade when you want one dependency and a stable module layout:
+## Using `agoraeus`
 
 ```toml
 [dependencies]
@@ -51,12 +49,11 @@ use agoraeus::core::{Client, Room, Value};
 use agoraeus::schema::{ArraySchema, Schema};
 ```
 
-The facade exposes `agoraeus::core`, `agoraeus::schema`, `agoraeus::protocol`,
+The crate exposes `agoraeus::core`, `agoraeus::schema`, `agoraeus::protocol`,
 `agoraeus::client`, and, with the default `axum` feature, `agoraeus::axum`.
 `agoraeus::prelude::*` re-exports the common traits and types.
 
-Transport integrations are features, so other HTTP layers can be added later without
-changing the runtime API. To use the runtime without an HTTP server:
+To use the runtime without an HTTP server:
 
 ```toml
 agoraeus = { version = "0.1.0", default-features = false }
@@ -346,8 +343,8 @@ client itself yet.
 
 ## Redis multi-process matchmaking
 
-Multi-process matchmaking is optional and enabled by the `redis` feature on the `agoraeus`
-facade (together with `axum`). All processes must share the same Redis instance and register the
+Multi-process matchmaking is optional and enabled by the `redis` feature on `agoraeus`
+(together with `axum`). All processes must share the same Redis instance and register the
 same room handlers.
 
 ```rust
@@ -383,7 +380,7 @@ Call `server.shutdown().await` before process exit to close local rooms and remo
 `examples/funkin` ports the room and schema layer of Funkin-Online-Server to
 agoraeus. It keeps the original message names and wire field names, while
 leaving Express, Prisma/MongoDB, JWT, Discord and the HTTP API behind. See
-[`examples/funkin/README.md`](examples/funkin/README.md).
+[`examples/funkin`](https://github.com/cassiopeiao/agoraeus/tree/main/examples/funkin).
 
 ```bash
 cargo run -p agoraeus-funkin-example
