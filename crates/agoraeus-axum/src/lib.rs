@@ -682,6 +682,67 @@ mod tests {
         }
     }
 
+    struct GraceRoom {
+        state: TestState,
+        context: Option<RoomContext>,
+    }
+
+    impl GraceRoom {
+        fn new() -> Self {
+            Self {
+                state: TestState {
+                    items: ArraySchema::new(),
+                },
+                context: None,
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Room for GraceRoom {
+        fn state(&mut self) -> &mut dyn Schema {
+            &mut self.state
+        }
+
+        fn set_context(&mut self, context: RoomContext) {
+            self.context = Some(context);
+        }
+
+        async fn on_join(
+            &mut self,
+            _client: &RoomClient,
+            _options: &Value,
+            _auth: &Value,
+        ) -> Result<(), agoraeus_core::JoinError> {
+            self.state.items.push(Item {
+                text: "joined".into(),
+            });
+            Ok(())
+        }
+
+        fn allow_reconnection(&self, _client: &RoomClient, consented: bool) -> Option<Duration> {
+            if consented {
+                None
+            } else {
+                Some(Duration::from_millis(150))
+            }
+        }
+
+        async fn on_leave(&mut self, _client: &RoomClient, consented: bool) {
+            self.state.items.push(Item {
+                text: if consented {
+                    "left-consented"
+                } else {
+                    "left-expired"
+                }
+                .into(),
+            });
+            if let Some(context) = &self.context {
+                context.broadcast_empty("gone");
+            }
+        }
+    }
+
     #[async_trait::async_trait]
     impl Room for TestRoom {
         fn state(&mut self) -> &mut dyn Schema {
@@ -1221,6 +1282,64 @@ mod tests {
             .unwrap();
         assert!(missing.as_array().unwrap().is_empty());
         room.leave().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn on_leave_waits_for_the_reconnection_window() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = Server::new();
+        server.define("grace", || Box::new(GraceRoom::new()));
+        tokio::spawn(async move {
+            let _ = server.listen_on(listener).await;
+        });
+
+        let client = agoraeus_client::Client::new(format!("http://{addr}"));
+        let mut observer = client
+            .join_or_create("grace", Value::Map(Vec::new()))
+            .await
+            .unwrap();
+        let room_id = observer.reservation.room_id.clone();
+        let dropped = client
+            .join_by_id(&room_id, Value::Map(Vec::new()))
+            .await
+            .unwrap();
+        drop(dropped);
+
+        let early = tokio::time::timeout(Duration::from_millis(80), async {
+            loop {
+                match observer.next_event().await.unwrap() {
+                    Some(RoomEvent::Message {
+                        message_type: MessageType::String(kind),
+                        ..
+                    }) if kind == "gone" => break true,
+                    Some(_) => continue,
+                    None => break false,
+                }
+            }
+        })
+        .await;
+        assert!(
+            early.is_err(),
+            "on_leave ran before the reconnection window"
+        );
+
+        let gone = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                match observer.next_event().await.unwrap() {
+                    Some(RoomEvent::Message {
+                        message_type: MessageType::String(kind),
+                        ..
+                    }) if kind == "gone" => break true,
+                    Some(_) => continue,
+                    None => break false,
+                }
+            }
+        })
+        .await
+        .expect("on_leave did not run after the window");
+        assert!(gone);
+        observer.leave().await.unwrap();
     }
 
     #[cfg(feature = "redis")]

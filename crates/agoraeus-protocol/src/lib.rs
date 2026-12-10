@@ -530,7 +530,11 @@ pub fn parse_client_frame_with(
         protocol::PING => Ok(ClientFrame::Ping),
         protocol::ROOM_DATA => {
             let (message_type, offset) = read_message_type_with(bytes, 1, decoder)?;
-            let (data, _) = decoder.decode_at(bytes, offset)?;
+            let data = if offset < bytes.len() {
+                decoder.decode_at(bytes, offset)?.0
+            } else {
+                Value::Nil
+            };
             Ok(ClientFrame::RoomData { message_type, data })
         }
         protocol::ROOM_DATA_BYTES => {
@@ -614,6 +618,19 @@ mod tests {
         assert_eq!(code, 525);
         let (message, _) = read_string(&frame, offset).unwrap();
         assert_eq!(message, "missing token");
+    }
+
+    #[test]
+    fn empty_room_data_decodes_as_nil() {
+        let frame = encode_room_data_empty(&MessageType::String("gone".into()));
+        let mut decoder = msgpack::Decoder::default();
+        match parse_client_frame_with(&frame, &mut decoder).unwrap() {
+            ClientFrame::RoomData { message_type, data } => {
+                assert_eq!(message_type, MessageType::String("gone".into()));
+                assert_eq!(data, Value::Nil);
+            }
+            other => panic!("unexpected frame: {other:?}"),
+        }
     }
 
     #[test]
