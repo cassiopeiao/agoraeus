@@ -184,7 +184,9 @@ lifecycle model. The actor awaits each hook before processing the next command f
 slow hook delays that room's queue; other rooms keep running. `on_message`, `on_message_bytes`,
 and `on_request` are also async; the actor still processes one command at a time, so handler code
 can await database/HTTP work without interleaving with other commands for the same room.
-`on_update` remains synchronous and runs on the patch tick. `on_dispose` runs once when the room
+`Room::validate_message` runs before `on_message`; returning `Err` closes that client with
+`WITH_ERROR` (4002), mirroring Colyseus message validators. `on_update` remains synchronous and runs
+on the patch tick. `on_dispose` runs once when the room
 task stops. Inside hooks, `Client` exposes `session_id`, `auth`, and `reconnection_token`, matching
 the commonly used Colyseus client fields.
 
@@ -447,5 +449,6 @@ They cover:
   (`MATCHMAKE_UNHANDLED`) rather than silently creating local rooms. Rooms that are already running
   and clients that already hold a seat keep working; new matchmaking and remote lookups fail until
   Redis recovers. For single-process use, construct `Server::new()` instead of `with_redis`.
-- `onAuth` can reject and return auth data (also exposed as `client.auth`), but per-message validator hooks and the full Colyseus room API are not.
+- `onAuth` can reject and return auth data (also exposed as `client.auth`); per-message validation is
+  available through `Room::validate_message`. The full Colyseus room API is not implemented.
 - The JS test suite is a smoke test, not the upstream Colyseus test suite.
