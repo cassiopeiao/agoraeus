@@ -572,6 +572,7 @@ pub(crate) enum RoomCommand {
     Disconnect {
         session_id: String,
         consented: bool,
+        code: Option<u16>,
     },
     IsReconnectable {
         session_id: String,
@@ -791,10 +792,11 @@ impl RoomHandle {
         });
     }
 
-    pub fn disconnect(&self, session_id: impl Into<String>, consented: bool) {
+    pub fn disconnect(&self, session_id: impl Into<String>, consented: bool, code: Option<u16>) {
         let _ = self.tx.send(RoomCommand::Disconnect {
             session_id: session_id.into(),
             consented,
+            code,
         });
     }
 
@@ -1231,13 +1233,17 @@ pub async fn spawn_room(
                                 }
                             }
                         }
-                        RoomCommand::Disconnect { session_id, consented } => {
+                        RoomCommand::Disconnect {
+                            session_id,
+                            consented,
+                            code,
+                        } => {
                             let mut remove = false;
                             if let Some(record) = connected.get_mut(&session_id) {
                                 if record.disconnected_at.is_none() {
                                     if record.joined {
                                         record.joined = false;
-                                        if let Err(payload) = guard(room.on_drop(&record.client, None)).await {
+                                        if let Err(payload) = guard(room.on_drop(&record.client, code)).await {
                                             room.on_uncaught_exception(panic_message(payload)).await;
                                         }
                                         if consented {

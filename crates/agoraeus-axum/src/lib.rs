@@ -440,6 +440,7 @@ async fn handle_socket(
     }
 
     let mut left = false;
+    let mut close_code = None;
     while let Some(message) = receiver.next().await {
         match message {
             Ok(Message::Binary(bytes)) => {
@@ -449,12 +450,16 @@ async fn handle_socket(
                 }
                 room.send_message(session_id.clone(), bytes.to_vec());
             }
-            Ok(Message::Close(_)) | Err(_) => break,
+            Ok(Message::Close(frame)) => {
+                close_code = frame.map(|frame| frame.code);
+                break;
+            }
+            Err(_) => break,
             Ok(Message::Ping(_)) | Ok(Message::Pong(_)) | Ok(Message::Text(_)) => {}
         }
     }
 
-    room.disconnect(session_id.clone(), left);
+    room.disconnect(session_id.clone(), left, close_code);
     if !left && room.is_reconnectable(session_id).await {
         state.matchmaker.restore_seat(seat);
     }
