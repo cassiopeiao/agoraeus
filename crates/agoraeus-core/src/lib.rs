@@ -19,7 +19,9 @@ pub use agoraeus_protocol::MessageType;
 pub use agoraeus_protocol::msgpack::Value;
 pub use client::{Client, Outbound};
 pub use input::{InputBuffer, InputDecoder, InputFrame, InputOptions, InputValue};
-pub use matchmaker::{MatchMakeError, MatchMaker, Reservation, RoomFactory, RoomListing, Seat};
+pub use matchmaker::{
+    MatchMakeError, MatchMaker, Reservation, RoomFactory, RoomFilter, RoomListing, Seat,
+};
 #[cfg(feature = "redis")]
 pub use redis::{RedisBackend, RedisError};
 pub use room::{

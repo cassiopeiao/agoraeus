@@ -11,7 +11,7 @@ use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use agoraeus_core::{MatchMaker, Outbound, Value};
+use agoraeus_core::{MatchMaker, Outbound, RoomFilter, Value};
 use agoraeus_protocol::close_code;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Extension, FromRequestParts, Path, Query};
@@ -147,33 +147,20 @@ struct RoomQuery {
     name: Option<String>,
     locked: Option<bool>,
     private: Option<bool>,
+    unlisted: Option<bool>,
 }
 
 async fn list_rooms(
     Extension(state): Extension<AppState>,
     Query(query): Query<RoomQuery>,
 ) -> Json<serde_json::Value> {
-    let rooms = state
-        .matchmaker
-        .list_rooms()
-        .await
-        .into_iter()
-        .filter(|room| {
-            query
-                .name
-                .as_ref()
-                .map(|name| &room.name == name)
-                .unwrap_or(true)
-                && query
-                    .locked
-                    .map(|locked| room.locked == locked)
-                    .unwrap_or(true)
-                && query
-                    .private
-                    .map(|private| room.private == private)
-                    .unwrap_or(true)
-        })
-        .collect::<Vec<_>>();
+    let filter = RoomFilter {
+        name: query.name,
+        locked: query.locked,
+        private: query.private,
+        unlisted: query.unlisted,
+    };
+    let rooms = state.matchmaker.query_rooms(&filter).await;
     Json(json!(rooms))
 }
 
@@ -181,13 +168,11 @@ async fn room_by_name(
     Extension(state): Extension<AppState>,
     Path(room_name): Path<String>,
 ) -> Json<serde_json::Value> {
-    let rooms = state
-        .matchmaker
-        .list_rooms()
-        .await
-        .into_iter()
-        .filter(|room| room.name == room_name)
-        .collect::<Vec<_>>();
+    let filter = RoomFilter {
+        name: Some(room_name),
+        ..RoomFilter::default()
+    };
+    let rooms = state.matchmaker.query_rooms(&filter).await;
     Json(json!(rooms))
 }
 
@@ -1245,6 +1230,39 @@ mod tests {
         server.shutdown().await;
     }
 
+    struct UnlistedRoom {
+        state: TestState,
+        context: Option<RoomContext>,
+    }
+
+    impl UnlistedRoom {
+        fn new() -> Self {
+            Self {
+                state: TestState {
+                    items: ArraySchema::new(),
+                },
+                context: None,
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Room for UnlistedRoom {
+        fn state(&mut self) -> &mut dyn Schema {
+            &mut self.state
+        }
+
+        fn set_context(&mut self, context: RoomContext) {
+            self.context = Some(context);
+        }
+
+        async fn on_create(&mut self, _options: &Value) {
+            if let Some(context) = &self.context {
+                context.set_unlisted(true);
+            }
+        }
+    }
+
     #[tokio::test]
     async fn rooms_listing_exposes_room_control_metadata() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1290,6 +1308,54 @@ mod tests {
             .await
             .unwrap();
         assert!(missing.as_array().unwrap().is_empty());
+        room.leave().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn rooms_can_be_filtered_by_unlisted() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = Server::new();
+        server.define("hidden", || Box::new(UnlistedRoom::new()));
+        tokio::spawn(async move {
+            let _ = server.listen_on(listener).await;
+        });
+
+        let client = agoraeus_client::Client::new(format!("http://{addr}"));
+        let mut room = client
+            .join_or_create("hidden", Value::Map(Vec::new()))
+            .await
+            .unwrap();
+        let room_id = room.reservation.room_id.clone();
+
+        let listed: serde_json::Value = reqwest::get(format!("http://{addr}/rooms"))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(
+            listed
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|entry| entry["roomId"] != room_id.as_str())
+        );
+
+        let unlisted: serde_json::Value =
+            reqwest::get(format!("http://{addr}/rooms?unlisted=true"))
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+        assert!(
+            unlisted
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["roomId"] == room_id.as_str())
+        );
         room.leave().await.unwrap();
     }
 

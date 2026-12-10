@@ -170,7 +170,8 @@ The HTTP surface is compatible with the Colyseus SDK:
 - `POST /matchmake/{method}/{roomName}` for `joinOrCreate`, `create`, `join`, `joinById`, `reconnect`
 - `GET /{processId}/{roomId}?sessionId=...&reconnectionToken=...` for the WebSocket upgrade
 - `GET /rooms` for a JSON room listing (local + Redis-advertised rooms); supports
-  `?name=...&locked=true|false&private=true|false` filters
+  `?name=...&locked=true|false&private=true|false&unlisted=true` filters;
+  `unlisted=true` returns only unlisted rooms (omitted by default)
 - `GET /rooms/{roomName}` for the same listing filtered to one room name
 
 ## Room lifecycle and concurrency

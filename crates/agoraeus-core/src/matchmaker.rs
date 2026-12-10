@@ -140,6 +140,17 @@ pub struct MatchMaker {
     public_address: Option<String>,
 }
 
+/// Filters applied by [`MatchMaker::query_rooms`]. `unlisted` is `None` for
+/// the normal listing (unlisted rooms omitted), `Some(true)` for unlisted rooms
+/// only, and `Some(false)` for listed rooms only.
+#[derive(Clone, Debug, Default)]
+pub struct RoomFilter {
+    pub name: Option<String>,
+    pub locked: Option<bool>,
+    pub private: Option<bool>,
+    pub unlisted: Option<bool>,
+}
+
 impl MatchMaker {
     pub fn new(process_id: impl Into<String>) -> Self {
         Self {
@@ -463,6 +474,12 @@ impl MatchMaker {
 
     /// Lists local rooms plus rooms advertised by other processes.
     pub async fn list_rooms(&self) -> Vec<RoomListing> {
+        self.query_rooms(&RoomFilter::default()).await
+    }
+
+    /// Queries local and remote room listings with the same filters as
+    /// Colyseus' `matchMaker.query()`.
+    pub async fn query_rooms(&self, filter: &RoomFilter) -> Vec<RoomListing> {
         #[allow(unused_mut)]
         let mut listings: HashMap<String, RoomListing> = self
             .rooms
@@ -479,9 +496,6 @@ impl MatchMaker {
             match backend.query_room_listings().await {
                 Ok(remote) => {
                     for listing in remote {
-                        if listing.unlisted {
-                            continue;
-                        }
                         listings.entry(listing.room_id.clone()).or_insert(listing);
                     }
                 }
@@ -489,9 +503,25 @@ impl MatchMaker {
             }
         }
 
+        let unlisted = filter.unlisted.unwrap_or(false);
         let mut rooms: Vec<RoomListing> = listings
             .into_values()
-            .filter(|listing| !listing.unlisted)
+            .filter(|listing| {
+                listing.unlisted == unlisted
+                    && filter
+                        .name
+                        .as_ref()
+                        .map(|name| &listing.name == name)
+                        .unwrap_or(true)
+                    && filter
+                        .locked
+                        .map(|locked| listing.locked == locked)
+                        .unwrap_or(true)
+                    && filter
+                        .private
+                        .map(|private| listing.private == private)
+                        .unwrap_or(true)
+            })
             .collect();
         rooms.sort_by(|a, b| {
             a.name
