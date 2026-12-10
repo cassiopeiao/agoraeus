@@ -203,6 +203,18 @@ impl Room for ChatRoom {
                 self.state.scores.set("carol", 30);
                 self.state.flags.insert("go".into());
             }
+            "cast" => {
+                self.state.cast.set(
+                    "bob",
+                    Player {
+                        person: Person {
+                            name: "bob".into(),
+                            ping: 5,
+                        },
+                        score: 100,
+                    },
+                );
+            }
             "remove" => {
                 self.state.scores.delete("bob");
                 if !self.state.flags.is_empty() {
