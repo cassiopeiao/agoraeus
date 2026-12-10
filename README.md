@@ -198,7 +198,9 @@ aborts room creation with `APPLICATION_ERROR` (526), and an `on_dispose` panic i
 
 `Room::set_control` receives a shared `RoomControl` before `on_create`. Rooms can call
 `control.lock()`, `control.set_private(true)`, `control.set_unlisted(true)`, and
-`control.set_metadata(serde_json::json!({ ... }))`. The flags are reflected in `GET /rooms` and in
+`control.set_metadata(serde_json::json!({ ... }))`. The same helpers are available directly on
+`RoomContext` (`context.lock()`, `context.set_metadata(...)`) for code that already stores the
+context. The flags are reflected in `GET /rooms` and in
 cross-process `roomcaches` listings; locked/private rooms are skipped by `joinOrCreate` and `join`.
 `joinById` rejects a locked or full room with `522` (`MATCHMAKE_INVALID_ROOM_ID`), matching
 Colyseus' room-level checks.

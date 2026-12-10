@@ -161,6 +161,7 @@ pub struct RoomContext {
     clients: Arc<RwLock<Vec<ClientInfo>>>,
     max_clients: Arc<AtomicUsize>,
     auto_dispose: Arc<AtomicBool>,
+    control: RoomControl,
     #[cfg(feature = "redis")]
     presence: Option<Arc<crate::redis::RedisBackend>>,
 }
@@ -250,6 +251,32 @@ impl RoomContext {
                 ticker.tick().await;
             }
         });
+    }
+
+    /// Lock the room for new matchmaking joins. `joinById` still works,
+    /// matching Colyseus' `this.lock()`.
+    pub fn lock(&self) {
+        self.control.lock();
+    }
+
+    pub fn unlock(&self) {
+        self.control.unlock();
+    }
+
+    pub fn set_private(&self, private: bool) {
+        self.control.set_private(private);
+    }
+
+    pub fn set_unlisted(&self, unlisted: bool) {
+        self.control.set_unlisted(unlisted);
+    }
+
+    pub fn set_metadata(&self, metadata: serde_json::Value) {
+        self.control.set_metadata(metadata);
+    }
+
+    pub fn metadata(&self) -> Option<serde_json::Value> {
+        self.control.metadata()
     }
 
     /// Redis presence backend shared with matchmaking, when configured.
@@ -801,6 +828,7 @@ pub async fn spawn_room(
         clients: clients_view.clone(),
         max_clients: max_clients.clone(),
         auto_dispose: auto_dispose.clone(),
+        control: control.clone(),
         #[cfg(feature = "redis")]
         presence,
     });

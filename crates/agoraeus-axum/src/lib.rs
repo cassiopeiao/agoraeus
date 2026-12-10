@@ -476,7 +476,6 @@ mod tests {
     use agoraeus_client::RoomEvent;
     use agoraeus_core::{
         Client as RoomClient, InputFrame, MessageType, RequestOutcome, Room, RoomContext,
-        RoomControl,
     };
     use agoraeus_schema::{ArraySchema, MapSchema, Schema, SchemaType};
     use std::time::Duration;
@@ -851,7 +850,7 @@ mod tests {
 
     struct ControlRoom {
         state: TestState,
-        control: Option<RoomControl>,
+        context: Option<RoomContext>,
     }
 
     impl ControlRoom {
@@ -860,7 +859,7 @@ mod tests {
                 state: TestState {
                     items: ArraySchema::new(),
                 },
-                control: None,
+                context: None,
             }
         }
     }
@@ -871,13 +870,13 @@ mod tests {
             &mut self.state
         }
 
-        fn set_control(&mut self, control: RoomControl) {
-            self.control = Some(control);
+        fn set_context(&mut self, context: RoomContext) {
+            self.context = Some(context);
         }
 
         async fn on_create(&mut self, _options: &Value) {
-            if let Some(control) = &self.control {
-                control.set_metadata(serde_json::json!({"kind": "controlled"}));
+            if let Some(context) = &self.context {
+                context.set_metadata(serde_json::json!({"kind": "controlled"}));
             }
         }
     }
