@@ -72,10 +72,10 @@ agoraeus = { version = "0.1.0", features = ["axum", "redis"] }
 Lifecycle hooks use `#[async_trait]`; add `async-trait` to your dependencies.
 
 ```rust
-use agoraeus_axum::Server;
-use agoraeus_core::{Client, Room};
-use agoraeus_schema::{ArraySchema, Schema};
-use agoraeus_protocol::msgpack::Value;
+use agoraeus::axum::Server;
+use agoraeus::core::{Client, JoinError, MessageType, Room};
+use agoraeus::schema::{ArraySchema, Schema};
+use agoraeus::protocol::msgpack::Value;
 
 #[derive(Schema, Clone)]
 struct Message {
@@ -104,7 +104,7 @@ impl Room for ChatRoom {
         &mut self.state
     }
 
-    async fn on_join(&mut self, client: &Client, _options: &Value, _auth: &Value) -> Result<(), agoraeus_core::JoinError> {
+    async fn on_join(&mut self, client: &Client, _options: &Value, _auth: &Value) -> Result<(), JoinError> {
         self.state.messages.push(Message {
             author: "server".into(),
             text: format!("{} joined", client.session_id),
@@ -112,8 +112,8 @@ impl Room for ChatRoom {
         Ok(())
     }
 
-    fn on_message(&mut self, client: &Client, kind: &agoraeus_core::MessageType, data: &Value) {
-        if kind == &agoraeus_core::MessageType::String("chat".into()) {
+    fn on_message(&mut self, client: &Client, kind: &MessageType, data: &Value) {
+        if kind == &MessageType::String("chat".into()) {
             if let Some(text) = data.get("text").and_then(Value::as_str) {
                 self.state.messages.push(Message {
                     author: client.session_id.clone(),
@@ -139,7 +139,7 @@ nest it into the application's existing `Router`:
 
 ```rust
 use axum::{routing::get, Router};
-use agoraeus_axum::Server;
+use agoraeus::axum::Server;
 
 let game = Server::new();
 game.define("chat", || Box::new(ChatRoom::new()));
@@ -222,8 +222,8 @@ dependency.
 ## Rust client
 
 ```rust
-use agoraeus_client::{Client, RoomEvent};
-use agoraeus_protocol::msgpack::Value;
+use agoraeus::client::{Client, RoomEvent};
+use agoraeus::protocol::msgpack::Value;
 
 let client = Client::new("http://127.0.0.1:2567");
 let mut room = client.join_or_create("chat", Value::Map(Vec::new())).await?;
@@ -249,9 +249,9 @@ client itself yet.
 
 ## Redis multi-process matchmaking
 
-Multi-process matchmaking is optional and enabled by the `redis` feature on `agoraeus-axum` /
-`agoraeus-core`. All processes must share the same Redis instance and register the same room
-handlers.
+Multi-process matchmaking is optional and enabled by the `redis` feature on the `agoraeus`
+facade (together with `axum`). All processes must share the same Redis instance and register the
+same room handlers.
 
 ```rust
 let server = Server::with_redis(
