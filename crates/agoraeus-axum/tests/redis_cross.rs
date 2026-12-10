@@ -121,3 +121,36 @@ async fn join_by_id_routes_to_the_owning_process() {
     reconnected.leave().await.unwrap();
     room_b.leave().await.unwrap();
 }
+
+#[tokio::test]
+async fn presence_commands_round_trip() {
+    let Ok(redis_url) = std::env::var("AGORAEUS_REDIS_URL") else {
+        eprintln!("AGORAEUS_REDIS_URL not set; skipping presence test");
+        return;
+    };
+    let backend = agoraeus_core::RedisBackend::connect(&redis_url, "presence-test")
+        .await
+        .unwrap();
+    let key = format!("presence:{}", uuid::Uuid::new_v4());
+
+    backend.hset(&key, "a", "1").await.unwrap();
+    assert_eq!(backend.hget(&key, "a").await.unwrap().as_deref(), Some("1"));
+    assert_eq!(backend.hgetall(&key).await.unwrap().get("a").unwrap(), "1");
+    assert_eq!(backend.hdel(&key, "a").await.unwrap(), 1);
+
+    backend.sadd(&key, "m1").await.unwrap();
+    assert!(backend.sismember(&key, "m1").await.unwrap());
+    assert_eq!(backend.scard(&key).await.unwrap(), 1);
+    assert_eq!(
+        backend.smembers(&key).await.unwrap(),
+        vec!["m1".to_string()]
+    );
+    assert_eq!(backend.srem(&key, "m1").await.unwrap(), 1);
+
+    assert_eq!(backend.incr(&key).await.unwrap(), 1);
+    assert_eq!(backend.decr(&key).await.unwrap(), 0);
+    backend.set_ex(&key, "v", 30).await.unwrap();
+    assert!(backend.exists(&key).await.unwrap());
+    assert!(backend.expire(&key, 30).await.unwrap());
+    assert_eq!(backend.del(&key).await.unwrap(), 1);
+}

@@ -331,21 +331,70 @@ impl RedisBackend {
         Ok(())
     }
 
-    pub async fn sadd(&self, key: &str, member: &str) -> Result<(), RedisError> {
+    pub async fn sadd(&self, key: &str, member: &str) -> Result<i64, RedisError> {
         let mut connection = self.commands.clone();
-        let _: () = timed(connection.sadd(key, member)).await?;
-        Ok(())
+        timed(connection.sadd(key, member)).await
     }
 
-    pub async fn srem(&self, key: &str, member: &str) -> Result<(), RedisError> {
+    pub async fn srem(&self, key: &str, member: &str) -> Result<i64, RedisError> {
         let mut connection = self.commands.clone();
-        let _: () = timed(connection.srem(key, member)).await?;
-        Ok(())
+        timed(connection.srem(key, member)).await
     }
 
     pub async fn smembers(&self, key: &str) -> Result<Vec<String>, RedisError> {
         let mut connection = self.commands.clone();
         timed(connection.smembers(key)).await
+    }
+
+    pub async fn hgetall(&self, key: &str) -> Result<HashMap<String, String>, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.hgetall(key)).await
+    }
+
+    pub async fn hdel(&self, key: &str, field: &str) -> Result<i64, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.hdel(key, field)).await
+    }
+
+    pub async fn del(&self, key: &str) -> Result<i64, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.del(key)).await
+    }
+
+    pub async fn exists(&self, key: &str) -> Result<bool, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.exists(key)).await
+    }
+
+    pub async fn sismember(&self, key: &str, member: &str) -> Result<bool, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.sismember(key, member)).await
+    }
+
+    pub async fn scard(&self, key: &str) -> Result<i64, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.scard(key)).await
+    }
+
+    pub async fn incr(&self, key: &str) -> Result<i64, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.incr(key, 1)).await
+    }
+
+    pub async fn decr(&self, key: &str) -> Result<i64, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.decr(key, 1)).await
+    }
+
+    pub async fn expire(&self, key: &str, seconds: u64) -> Result<bool, RedisError> {
+        let mut connection = self.commands.clone();
+        timed(connection.expire(key, seconds as i64)).await
+    }
+
+    pub async fn set_ex(&self, key: &str, value: &str, seconds: u64) -> Result<(), RedisError> {
+        let mut connection = self.commands.clone();
+        let _: () = timed(connection.set_ex(key, value, seconds)).await?;
+        Ok(())
     }
 
     pub async fn upsert_listing(&self, listing: &RoomListing) -> Result<(), RedisError> {

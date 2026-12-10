@@ -250,7 +250,8 @@ until after the next state patch, matching `client.send(..., { afterNextPatch: t
 `context.disconnect()` disposes the room and closes its connections (`this.disconnect()`).
 
 With the `redis` feature, `RoomContext::presence()` exposes the shared Redis backend
-(`hget`/`hset`/`sadd`/`srem`/`smembers`) for presence and per-IP limits.
+(`hget`/`hset`/`hgetall`/`hdel`, `sadd`/`srem`/`smembers`/`sismember`/`scard`,
+`del`/`exists`/`incr`/`decr`/`expire`/`set_ex`) for presence and per-IP limits.
 
 `Server::create_room(name, options).await` creates a persistent room without reserving a seat;
 use it from start-up code for rooms that must exist before the first client joins. A room may
