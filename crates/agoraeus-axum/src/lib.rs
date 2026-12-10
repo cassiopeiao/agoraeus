@@ -96,6 +96,7 @@ impl Server {
             .route("/matchmake/{method}/{room_name}", post(matchmake))
             .route("/{process_id}/{room_id}", get(websocket))
             .route("/rooms", get(list_rooms))
+            .route("/rooms/{room_name}", get(room_by_name))
             .route("/health", get(|| async { "ok" }))
             .layer(Extension(state))
     }
@@ -172,6 +173,20 @@ async fn list_rooms(
                     .map(|private| room.private == private)
                     .unwrap_or(true)
         })
+        .collect::<Vec<_>>();
+    Json(json!(rooms))
+}
+
+async fn room_by_name(
+    Extension(state): Extension<AppState>,
+    Path(room_name): Path<String>,
+) -> Json<serde_json::Value> {
+    let rooms = state
+        .matchmaker
+        .list_rooms()
+        .await
+        .into_iter()
+        .filter(|room| room.name == room_name)
         .collect::<Vec<_>>();
     Json(json!(rooms))
 }
@@ -1190,6 +1205,21 @@ mod tests {
             .find(|entry| entry["roomId"] == room_id.as_str())
             .expect("room listing");
         assert_eq!(found["metadata"]["kind"], "controlled");
+
+        let by_name: serde_json::Value = reqwest::get(format!("http://{addr}/rooms/control"))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(by_name.as_array().unwrap().len(), 1);
+        let missing: serde_json::Value = reqwest::get(format!("http://{addr}/rooms/missing"))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(missing.as_array().unwrap().is_empty());
         room.leave().await.unwrap();
     }
 
