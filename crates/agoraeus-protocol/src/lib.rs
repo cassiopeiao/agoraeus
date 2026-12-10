@@ -460,6 +460,13 @@ pub fn encode_room_data_number(message_type: i64, data: &Value) -> Vec<u8> {
     out
 }
 
+pub fn encode_room_data_type(message_type: &MessageType, data: &Value) -> Vec<u8> {
+    match message_type {
+        MessageType::String(value) => encode_room_data(value, data),
+        MessageType::Number(value) => encode_room_data_number(*value, data),
+    }
+}
+
 pub fn encode_room_data_bytes(message_type: &str, payload: &[u8]) -> Vec<u8> {
     let mut out = vec![protocol::ROOM_DATA_BYTES];
     write_string(&mut out, message_type);
@@ -607,6 +614,30 @@ fn read_number_at(bytes: &[u8], offset: usize) -> Result<(i64, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typed_room_data_encodes_string_and_numeric_types() {
+        let text = encode_room_data_type(
+            &MessageType::String("chat".into()),
+            &Value::Str("hi".into()),
+        );
+        match parse_client_frame(&text).unwrap() {
+            ClientFrame::RoomData { message_type, data } => {
+                assert_eq!(message_type, MessageType::String("chat".into()));
+                assert_eq!(data.as_str(), Some("hi"));
+            }
+            other => panic!("unexpected frame: {other:?}"),
+        }
+
+        let numeric = encode_room_data_type(&MessageType::Number(7), &Value::UInt(3));
+        match parse_client_frame(&numeric).unwrap() {
+            ClientFrame::RoomData { message_type, data } => {
+                assert_eq!(message_type, MessageType::Number(7));
+                assert_eq!(data.as_i64(), Some(3));
+            }
+            other => panic!("unexpected frame: {other:?}"),
+        }
+    }
 
     #[test]
     fn error_code_uses_schema_number_encoding() {

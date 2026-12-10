@@ -38,14 +38,21 @@ impl Client {
     }
 
     pub fn send(&self, message_type: &str, data: &Value) {
-        self.send_raw(agoraeus_protocol::encode_room_data(message_type, data));
+        self.send_type(&agoraeus_protocol::MessageType::from(message_type), data);
+    }
+
+    /// Send a message using either a string or numeric message type.
+    pub fn send_type(&self, message_type: &agoraeus_protocol::MessageType, data: &Value) {
+        self.send_raw(agoraeus_protocol::encode_room_data_type(message_type, data));
     }
 
     /// Send a message with no payload bytes.
     pub fn send_empty(&self, message_type: &str) {
-        self.send_raw(agoraeus_protocol::encode_room_data_empty(
-            &agoraeus_protocol::MessageType::String(message_type.to_string()),
-        ));
+        self.send_empty_type(&agoraeus_protocol::MessageType::from(message_type));
+    }
+
+    pub fn send_empty_type(&self, message_type: &agoraeus_protocol::MessageType) {
+        self.send_raw(agoraeus_protocol::encode_room_data_empty(message_type));
     }
 
     pub fn send_bytes(&self, message_type: &str, payload: &[u8]) {

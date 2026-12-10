@@ -220,6 +220,25 @@ impl RoomContext {
             .clone()
     }
 
+    pub fn client_count(&self) -> usize {
+        self.clients
+            .read()
+            .expect("room clients lock poisoned")
+            .len()
+    }
+
+    pub fn has_clients(&self) -> bool {
+        self.client_count() > 0
+    }
+
+    pub fn max_clients(&self) -> usize {
+        self.max_clients.load(Ordering::Acquire)
+    }
+
+    pub fn auto_dispose(&self) -> bool {
+        self.auto_dispose.load(Ordering::Acquire)
+    }
+
     /// Change the room capacity at runtime. Existing clients above the new
     /// limit stay connected; new reservations are rejected.
     pub fn set_max_clients(&self, max_clients: usize) {
