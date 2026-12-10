@@ -240,7 +240,9 @@ With the `redis` feature, `RoomContext::presence()` exposes the shared Redis bac
 (`hget`/`hset`/`sadd`/`srem`/`smembers`) for presence and per-IP limits.
 
 `Server::create_room(name, options).await` creates a persistent room without reserving a seat;
-use it from start-up code for rooms that must exist before the first client joins.
+use it from start-up code for rooms that must exist before the first client joins. A room may
+override its generated id during `onCreate` with `context.set_room_id("CUSTOM")`; the custom id
+is used for `/rooms`, listings, and the WebSocket endpoint.
 
 ## Schema support
 

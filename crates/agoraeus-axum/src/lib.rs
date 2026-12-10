@@ -476,6 +476,33 @@ mod tests {
         items: ArraySchema<Item>,
     }
 
+    struct CustomIdRoom {
+        context: Option<RoomContext>,
+    }
+
+    impl CustomIdRoom {
+        fn new() -> Self {
+            Self { context: None }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Room for CustomIdRoom {
+        fn state(&mut self) -> &mut dyn Schema {
+            panic!("custom id room has no state")
+        }
+
+        fn set_context(&mut self, context: RoomContext) {
+            self.context = Some(context);
+        }
+
+        async fn on_create(&mut self, _options: &Value) {
+            if let Some(context) = &self.context {
+                context.set_room_id("CUSTOM_ROOM");
+            }
+        }
+    }
+
     #[derive(Schema)]
     struct SchemaMessage {
         value: u32,
@@ -986,6 +1013,17 @@ mod tests {
         assert_eq!(ack["items"], serde_json::json!([7, 9]));
         assert_eq!(ack["scores"], serde_json::json!({"a": 1, "b": 2}));
         room.leave().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn room_id_can_be_overridden_during_on_create() {
+        let server = Server::new();
+        server.define("custom_id", || Box::new(CustomIdRoom::new()));
+        let room_id = server.create_room("custom_id", Value::Nil).await.unwrap();
+        assert_eq!(room_id, "CUSTOM_ROOM");
+        let rooms = server.matchmaker().list_rooms().await;
+        assert!(rooms.iter().any(|room| room.room_id == "CUSTOM_ROOM"));
+        server.shutdown().await;
     }
 
     #[tokio::test]

@@ -562,7 +562,8 @@ impl MatchMaker {
             self.process_id.clone(),
             options,
             self.redis.clone(),
-        );
+        )
+        .await;
         #[cfg(not(feature = "redis"))]
         let handle = spawn_room(
             room,
@@ -570,7 +571,16 @@ impl MatchMaker {
             name.to_string(),
             self.process_id.clone(),
             options,
-        );
+        )
+        .await;
+        if self.rooms.contains_key(&handle.room_id) {
+            handle.shutdown();
+            return Err(MatchMakeError::new(
+                agoraeus_protocol::error_code::APPLICATION_ERROR,
+                "room id is already in use",
+            ));
+        }
+        let room_id = handle.room_id.clone();
         self.rooms.insert(room_id.clone(), handle.clone());
         if let Err(error) = self.publish_listing(&handle).await {
             handle.shutdown();

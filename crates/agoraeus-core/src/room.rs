@@ -155,7 +155,7 @@ pub struct ClientInfo {
 /// from inside lifecycle hooks.
 #[derive(Clone)]
 pub struct RoomContext {
-    room_id: String,
+    room_id: Arc<RwLock<String>>,
     tx: mpsc::UnboundedSender<RoomCommand>,
     clients: Arc<RwLock<Vec<ClientInfo>>>,
     max_clients: Arc<AtomicUsize>,
@@ -165,8 +165,15 @@ pub struct RoomContext {
 }
 
 impl RoomContext {
-    pub fn room_id(&self) -> &str {
-        &self.room_id
+    pub fn room_id(&self) -> String {
+        self.room_id.read().expect("room id lock poisoned").clone()
+    }
+
+    /// Override the room id during `on_create`, mirroring Colyseus'
+    /// `this.roomId = ...` setter. The final id is used for matchmaking,
+    /// listings, and the WebSocket endpoint.
+    pub fn set_room_id(&self, room_id: impl Into<String>) {
+        *self.room_id.write().expect("room id lock poisoned") = room_id.into();
     }
 
     /// Broadcast a msgpack message to every joined client.
@@ -700,7 +707,7 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
 
 /// Spawns the room actor. `on_create` is called before the first command is
 /// processed, so it can initialize state without holding any lock.
-pub fn spawn_room(
+pub async fn spawn_room(
     mut room: Box<dyn Room>,
     room_id: String,
     name: String,
@@ -718,6 +725,7 @@ pub fn spawn_room(
     let closed = Arc::new(AtomicBool::new(false));
     let control = RoomControl::default();
     room.set_control(control.clone());
+    let room_id = Arc::new(RwLock::new(room_id));
     room.set_context(RoomContext {
         room_id: room_id.clone(),
         tx: tx.clone(),
@@ -727,6 +735,8 @@ pub fn spawn_room(
         #[cfg(feature = "redis")]
         presence,
     });
+    room.on_create(&options).await;
+    let room_id = room_id.read().expect("room id lock poisoned").clone();
     let handle = RoomHandle {
         room_id: room_id.clone(),
         name,
@@ -742,8 +752,6 @@ pub fn spawn_room(
     };
 
     tokio::spawn(async move {
-        room.on_create(&options).await;
-
         let root = room.state().schema_type();
         let handshake = build_handshake(root);
         let input_type = room.input_type();
