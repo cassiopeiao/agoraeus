@@ -171,6 +171,7 @@ The HTTP surface is compatible with the Colyseus SDK:
 - `GET /{processId}/{roomId}?sessionId=...&reconnectionToken=...` for the WebSocket upgrade
 - `GET /rooms` for a JSON room listing (local + Redis-advertised rooms); supports
   `?name=...&locked=true|false&private=true|false` filters
+- `GET /rooms/{roomName}` for the same listing filtered to one room name
 
 ## Room lifecycle and concurrency
 
