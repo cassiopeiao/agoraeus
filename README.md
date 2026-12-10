@@ -169,7 +169,8 @@ The HTTP surface is compatible with the Colyseus SDK:
 
 - `POST /matchmake/{method}/{roomName}` for `joinOrCreate`, `create`, `join`, `joinById`, `reconnect`
 - `GET /{processId}/{roomId}?sessionId=...&reconnectionToken=...` for the WebSocket upgrade
-- `GET /rooms` for a JSON room listing (local + Redis-advertised rooms)
+- `GET /rooms` for a JSON room listing (local + Redis-advertised rooms); supports
+  `?name=...&locked=true|false&private=true|false` filters
 
 ## Room lifecycle and concurrency
 
@@ -231,7 +232,9 @@ impl Room for ChatRoom {
 until the client acknowledgement and the first full state, so a joining client receives them in
 the same order as the official SDK. It also exposes `set_max_clients` for runtime capacity
 changes and `set_auto_dispose(false)` for persistent rooms that should not be swept when empty.
-`Client::error(code, message)` sends a Colyseus `ERROR` frame without closing the connection.
+`set_timeout(delay, id)` and `set_interval(period, id)` schedule `Room::on_timer(id)`, which is
+useful for heartbeat/ping timers. `Client::error(code, message)` sends a Colyseus `ERROR` frame
+without closing the connection, and `Client::leave()` performs a consented close.
 
 ## Schema support
 

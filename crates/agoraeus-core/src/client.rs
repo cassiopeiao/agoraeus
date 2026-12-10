@@ -36,6 +36,13 @@ impl Client {
         self.send_raw(agoraeus_protocol::encode_room_data(message_type, data));
     }
 
+    /// Send a message with no payload bytes.
+    pub fn send_empty(&self, message_type: &str) {
+        self.send_raw(agoraeus_protocol::encode_room_data_empty(
+            &agoraeus_protocol::MessageType::String(message_type.to_string()),
+        ));
+    }
+
     pub fn send_bytes(&self, message_type: &str, payload: &[u8]) {
         self.send_raw(agoraeus_protocol::encode_room_data_bytes(
             message_type,
@@ -55,6 +62,11 @@ impl Client {
     /// `client.error()` in the TypeScript SDK.
     pub fn error(&self, code: u32, message: &str) {
         self.send_raw(agoraeus_protocol::encode_error(code, message));
+    }
+
+    /// Ask the client to leave the room (consented close, code 4000).
+    pub fn leave(&self) {
+        self.close(agoraeus_protocol::close_code::CONSENTED, "");
     }
 
     pub fn close(&self, code: u16, reason: impl Into<String>) {

@@ -218,6 +218,36 @@ impl RoomContext {
         self.auto_dispose.store(auto_dispose, Ordering::Release);
     }
 
+    /// Invoke `Room::on_timer(id)` after the given delay.
+    pub fn set_timeout(&self, delay: Duration, id: u64) {
+        let tx = self.tx.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            let _ = tx.send(RoomCommand::Timer { id });
+        });
+    }
+
+    /// Invoke `Room::on_timer(id)` repeatedly until the room closes.
+    pub fn set_interval(&self, period: Duration, id: u64) {
+        let tx = self.tx.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(period);
+            ticker.tick().await;
+            loop {
+                if tx.send(RoomCommand::Timer { id }).is_err() {
+                    break;
+                }
+                ticker.tick().await;
+            }
+        });
+    }
+
+    pub fn client(&self, session_id: &str) -> Option<ClientInfo> {
+        self.clients()
+            .into_iter()
+            .find(|client| client.session_id == session_id)
+    }
+
     fn send_broadcast(
         &self,
         message_type: MessageType,
@@ -299,6 +329,9 @@ pub trait Room: Send + 'static {
     /// Called immediately before the room's state patch is captured. Useful for
     /// final state mutations such as clocks or derived values.
     async fn on_before_patch(&mut self) {}
+
+    /// Called by [`RoomContext::set_timeout`] / [`RoomContext::set_interval`].
+    async fn on_timer(&mut self, _id: u64) {}
 
     /// Invoked when a synchronous room hook panics. The panic is caught at the
     /// actor boundary so one bad message does not take down the room task.
@@ -439,6 +472,9 @@ pub(crate) enum RoomCommand {
         data: Option<Value>,
         except: Option<String>,
         after_patch: bool,
+    },
+    Timer {
+        id: u64,
     },
     Shutdown,
 }
@@ -1059,6 +1095,9 @@ pub fn spawn_room(
                             } else {
                                 broadcast_to(&mut connected, &message_type, data.as_ref(), except.as_deref());
                             }
+                        }
+                        RoomCommand::Timer { id } => {
+                            room.on_timer(id).await;
                         }
                         RoomCommand::Shutdown => {
                             for record in connected.values() {

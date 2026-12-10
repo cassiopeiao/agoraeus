@@ -131,8 +131,39 @@ impl Server {
     }
 }
 
-async fn list_rooms(Extension(state): Extension<AppState>) -> Json<serde_json::Value> {
-    Json(json!(state.matchmaker.list_rooms().await))
+#[derive(Default, Deserialize)]
+struct RoomQuery {
+    name: Option<String>,
+    locked: Option<bool>,
+    private: Option<bool>,
+}
+
+async fn list_rooms(
+    Extension(state): Extension<AppState>,
+    Query(query): Query<RoomQuery>,
+) -> Json<serde_json::Value> {
+    let rooms = state
+        .matchmaker
+        .list_rooms()
+        .await
+        .into_iter()
+        .filter(|room| {
+            query
+                .name
+                .as_ref()
+                .map(|name| &room.name == name)
+                .unwrap_or(true)
+                && query
+                    .locked
+                    .map(|locked| room.locked == locked)
+                    .unwrap_or(true)
+                && query
+                    .private
+                    .map(|private| room.private == private)
+                    .unwrap_or(true)
+        })
+        .collect::<Vec<_>>();
+    Json(json!(rooms))
 }
 
 fn uuid_like() -> String {
@@ -507,8 +538,15 @@ mod tests {
                         Value::Str("joined".into()),
                     )]),
                 );
+                context.set_timeout(Duration::from_millis(25), 7);
             }
             Ok(())
+        }
+
+        async fn on_timer(&mut self, id: u64) {
+            if let Some(context) = &self.context {
+                context.broadcast("timer", Value::Int(id as i64));
+            }
         }
     }
 
@@ -1361,26 +1399,32 @@ mod tests {
             .await
             .unwrap();
         let event = tokio::time::timeout(Duration::from_secs(2), async {
+            let mut welcome = None;
             loop {
                 match room.next_event().await.unwrap() {
                     Some(RoomEvent::Message {
                         message_type: MessageType::String(kind),
                         data,
-                    }) if kind == "welcome" => break data,
+                    }) if kind == "welcome" => welcome = Some(data),
+                    Some(RoomEvent::Message {
+                        message_type: MessageType::String(kind),
+                        data,
+                    }) if kind == "timer" => break (welcome, data),
                     Some(_) => continue,
-                    None => panic!("connection closed before welcome"),
+                    None => panic!("connection closed before timer"),
                 }
             }
         })
         .await
-        .expect("welcome broadcast timed out");
+        .expect("broadcast/timer timed out");
         assert_eq!(
-            event,
-            Value::Map(vec![(
+            event.0,
+            Some(Value::Map(vec![(
                 Value::Str("kind".into()),
                 Value::Str("joined".into())
-            )])
+            )]))
         );
+        assert_eq!(event.1, Value::Int(7));
         room.leave().await.unwrap();
     }
 }
