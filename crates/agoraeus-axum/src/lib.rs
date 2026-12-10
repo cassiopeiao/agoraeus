@@ -319,6 +319,21 @@ fn auth_context(headers: &HeaderMap, connect: Option<SocketAddr>) -> Value {
         entries.push((Value::Str("ip".into()), Value::Str(ip)));
     }
 
+    let header_entries: Vec<(Value, Value)> = headers
+        .iter()
+        .filter_map(|(name, value)| {
+            value.to_str().ok().map(|value| {
+                (
+                    Value::Str(name.as_str().to_owned()),
+                    Value::Str(value.to_owned()),
+                )
+            })
+        })
+        .collect();
+    if !header_entries.is_empty() {
+        entries.push((Value::Str("headers".into()), Value::Map(header_entries)));
+    }
+
     Value::Map(entries)
 }
 
@@ -892,6 +907,24 @@ mod tests {
         ) -> Option<std::time::Duration> {
             None
         }
+    }
+
+    #[test]
+    fn auth_context_exposes_headers_and_peer_ip() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-test", "one".parse().unwrap());
+        let context = auth_context(&headers, Some("203.0.113.9:4000".parse().unwrap()));
+        assert_eq!(
+            context.get("ip").and_then(Value::as_str),
+            Some("203.0.113.9")
+        );
+        assert_eq!(
+            context
+                .get("headers")
+                .and_then(|headers| headers.get("x-test"))
+                .and_then(Value::as_str),
+            Some("one")
+        );
     }
 
     #[tokio::test]

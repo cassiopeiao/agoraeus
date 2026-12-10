@@ -160,7 +160,8 @@ It does not install a CORS layer. Use `server.router_with_cors()` for the standa
 apply the application's own `CorsLayer` around the merged app.
 `ConnectInfo<SocketAddr>` is optional for merged routers; the peer address is used when the outer
 application is served with `into_make_service_with_connect_info`, otherwise the auth context falls
-back to headers such as `x-forwarded-for` and `x-real-ip`.
+back to headers such as `x-forwarded-for` and `x-real-ip`. The auth context also exposes the
+request headers as `auth["headers"]`, so `onAuth` can read cookies or custom headers.
 
 Prefer nesting under a prefix: the WebSocket route is `/{processId}/{roomId}`, which is broad
 enough to collide with unrelated two-segment routes at the application root.
