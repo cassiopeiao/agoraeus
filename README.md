@@ -189,7 +189,9 @@ task stops.
 
 A dropped client is retained for 30 seconds by default. Override
 `Room::allow_reconnection(&self, client, consented)` to return a different window, or `None` to
-release the seat immediately. A consented `LEAVE_ROOM` is never reconnectable. Panics in
+release the seat immediately. `on_drop` runs right away; `on_leave` runs only after the
+reconnection window expires, or immediately when `allow_reconnection` returns `None`. A consented
+`LEAVE_ROOM` is never reconnectable. Panics in
 `on_message`, `on_message_bytes`, `on_update`, and the async lifecycle hooks are caught and
 dispatched to `Room::on_uncaught_exception`; the room task keeps running. An `on_create` panic
 aborts room creation with `APPLICATION_ERROR` (526), and an `on_dispose` panic is logged.

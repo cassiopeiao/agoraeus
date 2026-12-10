@@ -1179,19 +1179,26 @@ pub async fn spawn_room(
                                         if let Err(payload) = guard(room.on_drop(&record.client, None)).await {
                                             room.on_uncaught_exception(panic_message(payload)).await;
                                         }
-                                        if let Err(payload) =
-                                            guard(room.on_leave(&record.client, consented)).await
-                                        {
-                                            room.on_uncaught_exception(panic_message(payload)).await;
-                                        }
                                         if consented {
+                                            if let Err(payload) =
+                                                guard(room.on_leave(&record.client, true)).await
+                                            {
+                                                room.on_uncaught_exception(panic_message(payload)).await;
+                                            }
                                             remove = true;
                                         } else {
                                             let now = Instant::now();
-                                            record.disconnected_at = Some(now);
-                                            record.reconnect_deadline = room
+                                            let reconnection = room
                                                 .allow_reconnection(&record.client, false)
                                                 .map(|duration| now + duration);
+                                            if reconnection.is_none()
+                                                && let Err(payload) =
+                                                    guard(room.on_leave(&record.client, false)).await
+                                            {
+                                                room.on_uncaught_exception(panic_message(payload)).await;
+                                            }
+                                            record.disconnected_at = Some(now);
+                                            record.reconnect_deadline = reconnection;
                                             remove = record.reconnect_deadline.is_none();
                                         }
                                     } else {
@@ -1261,8 +1268,16 @@ pub async fn spawn_room(
                         .map(|(session_id, _)| session_id.clone())
                         .collect();
                     for session_id in &expired {
-                        connected.remove(session_id);
+                        let Some(client) = connected
+                            .remove(session_id)
+                            .map(|record| record.client)
+                        else {
+                            continue;
+                        };
                         decrement_slot(&slots);
+                        if let Err(payload) = guard(room.on_leave(&client, false)).await {
+                            room.on_uncaught_exception(panic_message(payload)).await;
+                        }
                     }
                     if !expired.is_empty() {
                         clients.store(
