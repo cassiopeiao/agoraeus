@@ -8,6 +8,12 @@ pub fn build_handshake(root: SchemaType) -> Vec<u8> {
     let mut seen = HashSet::new();
     let mut types = Vec::new();
     discover(root, &mut seen, &mut types);
+    // Subclasses that only appear as values inside a heterogeneous collection
+    // are not reachable through field metadata. Advertise every registered
+    // type so the client can instantiate them when their TYPE_ID appears.
+    for ty in SchemaType::all() {
+        discover(ty, &mut seen, &mut types);
+    }
     encode_reflection(&types, root.id)
 }
 

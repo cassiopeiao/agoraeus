@@ -289,8 +289,8 @@ fn collection_kind(ty: &syn::Type) -> Option<&'static str> {
     };
     let segment = path.path.segments.last()?;
     match segment.ident.to_string().as_str() {
-        "ArraySchema" | "Vec" => Some("array"),
-        "MapSchema" => Some("map"),
+        "ArraySchema" | "Vec" | "SchemaArray" => Some("array"),
+        "MapSchema" | "SchemaMap" => Some("map"),
         "SetSchema" => Some("set"),
         "CollectionSchema" => Some("collection"),
         _ => None,

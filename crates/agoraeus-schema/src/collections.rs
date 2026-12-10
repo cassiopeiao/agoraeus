@@ -1,5 +1,8 @@
+use std::marker::PhantomData;
+
 use crate::meta::{
-    Collection, CollectionDef, CollectionKind, FieldType, FieldValue, StateValue, ValueType,
+    Collection, CollectionDef, CollectionKind, FieldType, FieldValue, Schema, SchemaType,
+    StateValue, ValueType,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -255,6 +258,170 @@ collection_impls!(ArraySchema, Array);
 collection_impls!(MapSchema, Map);
 collection_impls!(SetSchema, Set);
 collection_impls!(CollectionSchema, Collection);
+
+/// A heterogeneous map whose declared value type is `B` (usually a base
+/// schema class). Values may be `B` itself or any subclass, matching
+/// Colyseus' `MapSchema<Base>` behavior.
+pub struct SchemaMap<B: Schema> {
+    entries: Vec<(String, Box<dyn Schema>)>,
+    marker: PhantomData<fn() -> B>,
+}
+
+impl<B: Schema> Default for SchemaMap<B> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<B: Schema> SchemaMap<B> {
+    pub fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+            marker: PhantomData,
+        }
+    }
+
+    pub fn set<S: Schema + 'static>(&mut self, key: &str, value: S) {
+        let value: Box<dyn Schema> = Box::new(value);
+        if let Some((_, existing)) = self.entries.iter_mut().find(|(k, _)| k == key) {
+            *existing = value;
+        } else {
+            self.entries.push((key.to_string(), value));
+        }
+    }
+
+    pub fn get(&self, key: &str) -> Option<&dyn Schema> {
+        self.entries
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, value)| value.as_ref())
+    }
+
+    pub fn remove(&mut self, key: &str) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|(k, _)| k != key);
+        self.entries.len() != before
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &dyn Schema)> {
+        self.entries
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_ref()))
+    }
+}
+
+impl<B: Schema> Collection for SchemaMap<B> {
+    fn kind(&self) -> CollectionKind {
+        CollectionKind::Map
+    }
+
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    fn for_each<'a>(&'a self, f: &mut dyn FnMut(usize, Option<&'a str>, FieldValue<'a>)) {
+        for (index, (key, value)) in self.entries.iter().enumerate() {
+            f(index, Some(key.as_str()), FieldValue::Ref(value.as_ref()));
+        }
+    }
+}
+
+impl<B: Schema> CollectionDef for SchemaMap<B> {
+    fn field_type() -> FieldType {
+        FieldType::Map(ValueType::Ref(SchemaType::of::<B>()))
+    }
+}
+
+impl<B: Schema> StateValue for SchemaMap<B> {
+    fn value_type() -> ValueType {
+        unreachable!("collection fields must be declared through CollectionDef")
+    }
+
+    fn to_field_value(&self) -> FieldValue<'_> {
+        FieldValue::Collection(self)
+    }
+}
+
+/// A heterogeneous array with a declared base type.
+pub struct SchemaArray<B: Schema> {
+    items: Vec<Box<dyn Schema>>,
+    marker: PhantomData<fn() -> B>,
+}
+
+impl<B: Schema> Default for SchemaArray<B> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<B: Schema> SchemaArray<B> {
+    pub fn new() -> Self {
+        Self {
+            items: Vec::new(),
+            marker: PhantomData,
+        }
+    }
+
+    pub fn push<S: Schema + 'static>(&mut self, value: S) {
+        self.items.push(Box::new(value));
+    }
+
+    pub fn get(&self, index: usize) -> Option<&dyn Schema> {
+        self.items.get(index).map(|value| value.as_ref())
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &dyn Schema> {
+        self.items.iter().map(|value| value.as_ref())
+    }
+}
+
+impl<B: Schema> Collection for SchemaArray<B> {
+    fn kind(&self) -> CollectionKind {
+        CollectionKind::Array
+    }
+
+    fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    fn for_each<'a>(&'a self, f: &mut dyn FnMut(usize, Option<&'a str>, FieldValue<'a>)) {
+        for (index, value) in self.items.iter().enumerate() {
+            f(index, None, FieldValue::Ref(value.as_ref()));
+        }
+    }
+}
+
+impl<B: Schema> CollectionDef for SchemaArray<B> {
+    fn field_type() -> FieldType {
+        FieldType::Array(ValueType::Ref(SchemaType::of::<B>()))
+    }
+}
+
+impl<B: Schema> StateValue for SchemaArray<B> {
+    fn value_type() -> ValueType {
+        unreachable!("collection fields must be declared through CollectionDef")
+    }
+
+    fn to_field_value(&self) -> FieldValue<'_> {
+        FieldValue::Collection(self)
+    }
+}
 
 impl<T: StateValue> Collection for Vec<T> {
     fn kind(&self) -> CollectionKind {

@@ -268,7 +268,9 @@ is used for `/rooms`, listings, and the WebSocket endpoint.
 ## Schema support
 
 `#[derive(Schema)]` supports primitives, nested schema references, `ArraySchema<T>`, `Vec<T>`,
-`MapSchema<T>`, `SetSchema<T>`, and `CollectionSchema<T>`. `Option<String>` is supported for
+`MapSchema<T>`, `SetSchema<T>`, and `CollectionSchema<T>`. For polymorphic collections use
+`SchemaMap<Base>` / `SchemaArray<Base>`; they store any subclass and write the actual `TYPE_ID` on
+the wire, matching `MapSchema<Base>` with subclass values. `Option<String>` is supported for
 nullable string fields and encodes as an empty string on the wire, matching schema 5. Field names
 and types are exposed to the client through the reflection handshake, so the official SDK constructs
 the same classes it would for a TypeScript room.

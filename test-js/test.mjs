@@ -18,6 +18,12 @@ try {
   if (room.state.player.name !== "inherited") throw new Error("inherited player.name mismatch");
   if (room.state.player.ping !== 8) throw new Error("inherited player.ping mismatch");
   if (room.state.player.score !== 42) throw new Error("player.score mismatch");
+  const castAlice = room.state.cast.get("alice");
+  const castBob = room.state.cast.get("bob");
+  if (castAlice.name !== "alice" || castAlice.ping !== 4)
+    throw new Error("heterogeneous map base value mismatch");
+  if (castBob.name !== "bob" || castBob.score !== 99)
+    throw new Error("heterogeneous map subclass value mismatch");
   const response = await room.request("echo", { text: "request" });
   console.log("RESPONSE", JSON.stringify(response));
   console.log('FINAL', JSON.stringify(room.state.toJSON()));

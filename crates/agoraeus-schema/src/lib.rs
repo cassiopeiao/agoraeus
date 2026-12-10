@@ -22,7 +22,9 @@ pub mod reflection;
 pub mod value;
 
 pub use agoraeus_derive::Schema;
-pub use collections::{ArraySchema, CollectionSchema, MapSchema, SetSchema};
+pub use collections::{
+    ArraySchema, CollectionSchema, MapSchema, SchemaArray, SchemaMap, SetSchema,
+};
 pub use decode::decode_schema_message;
 pub use encoder::{encode_full, encode_full_with_ref, encode_reflection};
 pub use meta::{
@@ -37,7 +39,9 @@ pub use reflection::{build_handshake, build_handshake_for};
 
 /// Re-exported so generated code can refer to a single crate.
 pub mod prelude {
-    pub use crate::collections::{ArraySchema, CollectionSchema, MapSchema, SetSchema};
+    pub use crate::collections::{
+        ArraySchema, CollectionSchema, MapSchema, SchemaArray, SchemaMap, SetSchema,
+    };
     pub use crate::meta::{
         CollectionDef, FieldMeta, FieldType, FieldValue, Schema, SchemaType, StateValue,
     };
@@ -60,6 +64,11 @@ mod tests {
         #[agoraeus(parent)]
         person: Person,
         score: u32,
+    }
+
+    #[derive(Schema)]
+    struct Cast {
+        members: SchemaMap<Person>,
     }
 
     #[test]
@@ -88,5 +97,35 @@ mod tests {
         assert_eq!(value["name"], "ada");
         assert_eq!(value["ping"], 12);
         assert_eq!(value["score"], 99);
+    }
+
+    #[test]
+    fn heterogeneous_map_encodes_actual_subtypes() {
+        let mut cast = Cast {
+            members: SchemaMap::new(),
+        };
+        cast.members.set(
+            "ada",
+            Person {
+                name: "ada".to_owned(),
+                ping: 12,
+            },
+        );
+        cast.members.set(
+            "grace",
+            Player {
+                person: Person {
+                    name: "grace".to_owned(),
+                    ping: 7,
+                },
+                score: 99,
+            },
+        );
+
+        let ty = SchemaType::of::<Cast>();
+        let value = decode_schema_message(ty, &encode_full(&cast)).unwrap();
+        assert_eq!(value["members"]["ada"]["name"], "ada");
+        assert_eq!(value["members"]["grace"]["name"], "grace");
+        assert_eq!(value["members"]["grace"]["score"], 99);
     }
 }

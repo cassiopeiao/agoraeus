@@ -109,6 +109,13 @@ impl SchemaType {
         registry::lookup(id)
     }
 
+    /// Returns every schema type registered in this process. Reflection uses
+    /// this to advertise subclasses that only appear inside heterogeneous
+    /// collections (`SchemaMap<Base>` / `SchemaArray<Base>`).
+    pub fn all() -> Vec<Self> {
+        registry::all()
+    }
+
     pub fn parent(self) -> Option<Self> {
         if self.parent_id == NO_PARENT {
             None
@@ -289,6 +296,11 @@ mod registry {
             .types
             .get(id as usize)
             .copied()
+    }
+
+    pub fn all() -> Vec<SchemaType> {
+        let guard = registry().lock().expect("schema registry poisoned");
+        guard.types.clone()
     }
 
     pub fn snapshot() -> Vec<SchemaType> {

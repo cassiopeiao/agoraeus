@@ -1,6 +1,6 @@
 use agoraeus_axum::Server;
 use agoraeus_core::{Client, InputFrame, MessageType, RequestOutcome, Room, Value};
-use agoraeus_schema::{ArraySchema, MapSchema, Schema, SchemaType, SetSchema};
+use agoraeus_schema::{ArraySchema, MapSchema, Schema, SchemaMap, SchemaType, SetSchema};
 
 #[derive(Schema, Clone)]
 struct ChatMessage {
@@ -52,6 +52,7 @@ struct ChatState {
     plain: Vec<String>,
     person: Person,
     player: Player,
+    cast: SchemaMap<Person>,
 }
 
 struct ChatRoom {
@@ -68,6 +69,24 @@ impl ChatRoom {
         scores.set("bob", 20);
         let mut flags = SetSchema::new();
         flags.insert("ready".into());
+        let mut cast = SchemaMap::new();
+        cast.set(
+            "alice",
+            Person {
+                name: "alice".into(),
+                ping: 4,
+            },
+        );
+        cast.set(
+            "bob",
+            Player {
+                person: Person {
+                    name: "bob".into(),
+                    ping: 5,
+                },
+                score: 99,
+            },
+        );
         Self {
             state: ChatState {
                 messages: ArraySchema::new(),
@@ -95,6 +114,7 @@ impl ChatRoom {
                     },
                     score: 42,
                 },
+                cast,
             },
         }
     }
