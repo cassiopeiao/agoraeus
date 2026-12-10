@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -695,6 +696,10 @@ impl RoomHandle {
     }
 }
 
+async fn guard<T>(future: impl Future<Output = T>) -> Result<T, Box<dyn std::any::Any + Send>> {
+    std::panic::AssertUnwindSafe(future).catch_unwind().await
+}
+
 fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
     if let Some(message) = payload.downcast_ref::<&str>() {
         (*message).to_string()
@@ -714,7 +719,7 @@ pub async fn spawn_room(
     process_id: String,
     options: Value,
     #[cfg(feature = "redis")] presence: Option<Arc<crate::redis::RedisBackend>>,
-) -> RoomHandle {
+) -> Result<RoomHandle, String> {
     let max_clients = Arc::new(AtomicUsize::new(room.max_clients()));
     let auto_dispose = Arc::new(AtomicBool::new(true));
     let patch_ms = room.patch_rate_ms().max(1);
@@ -735,7 +740,9 @@ pub async fn spawn_room(
         #[cfg(feature = "redis")]
         presence,
     });
-    room.on_create(&options).await;
+    if let Err(payload) = guard(room.on_create(&options)).await {
+        return Err(panic_message(payload));
+    }
     let room_id = room_id.read().expect("room id lock poisoned").clone();
     let handle = RoomHandle {
         room_id: room_id.clone(),
@@ -799,16 +806,28 @@ pub async fn spawn_room(
                             let auth_data = if reconnecting {
                                 auth.clone()
                             } else {
-                                match room
-                                    .on_auth(
-                                        &Client::new(session_id.clone(), Value::Nil, tx.clone()),
-                                        &options,
-                                        &auth,
-                                    )
-                                    .await
-                                {
-                                    Ok(data) => data,
-                                    Err(error) => {
+                                let auth_result = guard(room.on_auth(
+                                    &Client::new(session_id.clone(), Value::Nil, tx.clone()),
+                                    &options,
+                                    &auth,
+                                ))
+                                .await;
+                                match auth_result {
+                                    Ok(Ok(data)) => data,
+                                    Ok(Err(error)) => {
+                                        let client =
+                                            Client::new(session_id.clone(), Value::Nil, tx);
+                                        client.send_raw(agoraeus_protocol::encode_error(
+                                            error.code,
+                                            &error.message,
+                                        ));
+                                        client.close(4002, error.message.clone());
+                                        let _ = reply.send(Err(error));
+                                        continue;
+                                    }
+                                    Err(payload) => {
+                                        room.on_uncaught_exception(panic_message(payload)).await;
+                                        let error = JoinError::application("onAuth panicked");
                                         let client =
                                             Client::new(session_id.clone(), Value::Nil, tx);
                                         client.send_raw(agoraeus_protocol::encode_error(
@@ -823,14 +842,28 @@ pub async fn spawn_room(
                             };
                             let client = Client::new(session_id.clone(), auth_data.clone(), tx);
                             if reconnecting {
-                                room.on_reconnect(&client).await;
+                                if let Err(payload) = guard(room.on_reconnect(&client)).await {
+                                    room.on_uncaught_exception(panic_message(payload)).await;
+                                }
                             }
                             if !reconnecting {
-                                if let Err(error) = room.on_join(&client, &options, &auth_data).await {
-                                    client.send_raw(agoraeus_protocol::encode_error(error.code, &error.message));
-                                    client.close(4002, error.message.clone());
-                                    let _ = reply.send(Err(error));
-                                    continue;
+                                let join_result = guard(room.on_join(&client, &options, &auth_data)).await;
+                                match join_result {
+                                    Ok(Ok(())) => {}
+                                    Ok(Err(error)) => {
+                                        client.send_raw(agoraeus_protocol::encode_error(error.code, &error.message));
+                                        client.close(4002, error.message.clone());
+                                        let _ = reply.send(Err(error));
+                                        continue;
+                                    }
+                                    Err(payload) => {
+                                        room.on_uncaught_exception(panic_message(payload)).await;
+                                        let error = JoinError::application("onJoin panicked");
+                                        client.send_raw(agoraeus_protocol::encode_error(error.code, &error.message));
+                                        client.close(4002, error.message.clone());
+                                        let _ = reply.send(Err(error));
+                                        continue;
+                                    }
                                 }
                             }
 
@@ -929,7 +962,9 @@ pub async fn spawn_room(
                                     clients.store(connected.len(), Ordering::Relaxed);
                                     sync_clients(&connected, &clients_view);
                                     decrement_slot(&slots);
-                                    room.on_leave(&client, true).await;
+                                    if let Err(payload) = guard(room.on_leave(&client, true)).await {
+                                        room.on_uncaught_exception(panic_message(payload)).await;
+                                    }
                                 }
                                 Ok(ClientFrame::RoomData { message_type, data }) => {
                                     let client = record.client.clone();
@@ -1076,8 +1111,14 @@ pub async fn spawn_room(
                                 if record.disconnected_at.is_none() {
                                     if record.joined {
                                         record.joined = false;
-                                        room.on_drop(&record.client, None).await;
-                                        room.on_leave(&record.client, consented).await;
+                                        if let Err(payload) = guard(room.on_drop(&record.client, None)).await {
+                                            room.on_uncaught_exception(panic_message(payload)).await;
+                                        }
+                                        if let Err(payload) =
+                                            guard(room.on_leave(&record.client, consented)).await
+                                        {
+                                            room.on_uncaught_exception(panic_message(payload)).await;
+                                        }
                                         if consented {
                                             remove = true;
                                         } else {
@@ -1089,7 +1130,11 @@ pub async fn spawn_room(
                                             remove = record.reconnect_deadline.is_none();
                                         }
                                     } else {
-                                        room.on_leave(&record.client, consented).await;
+                                        if let Err(payload) =
+                                            guard(room.on_leave(&record.client, consented)).await
+                                        {
+                                            room.on_uncaught_exception(panic_message(payload)).await;
+                                        }
                                         remove = true;
                                     }
                                 }
@@ -1116,7 +1161,9 @@ pub async fn spawn_room(
                             }
                         }
                         RoomCommand::Timer { id } => {
-                            room.on_timer(id).await;
+                            if let Err(payload) = guard(room.on_timer(id)).await {
+                                room.on_uncaught_exception(panic_message(payload)).await;
+                            }
                         }
                         RoomCommand::Shutdown => {
                             for record in connected.values() {
@@ -1127,7 +1174,9 @@ pub async fn spawn_room(
                     }
                 }
                 _ = ticker.tick() => {
-                    room.on_before_patch().await;
+                    if let Err(payload) = guard(room.on_before_patch()).await {
+                        room.on_uncaught_exception(panic_message(payload)).await;
+                    }
                     let now = Instant::now();
                     let expired: Vec<String> = connected
                         .iter()
@@ -1188,8 +1237,10 @@ pub async fn spawn_room(
                 }
             }
         }
-        room.on_dispose().await;
+        if let Err(payload) = guard(room.on_dispose()).await {
+            tracing::error!(panic = %panic_message(payload), "onDispose panicked");
+        }
     });
 
-    handle
+    Ok(handle)
 }

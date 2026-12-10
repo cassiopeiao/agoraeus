@@ -555,7 +555,7 @@ impl MatchMaker {
         let room = factory.create();
         let room_id = Uuid::new_v4().to_string();
         #[cfg(feature = "redis")]
-        let handle = spawn_room(
+        let handle = match spawn_room(
             room,
             room_id.clone(),
             name.to_string(),
@@ -563,16 +563,34 @@ impl MatchMaker {
             options,
             self.redis.clone(),
         )
-        .await;
+        .await
+        {
+            Ok(handle) => handle,
+            Err(message) => {
+                return Err(MatchMakeError::new(
+                    agoraeus_protocol::error_code::APPLICATION_ERROR,
+                    message,
+                ));
+            }
+        };
         #[cfg(not(feature = "redis"))]
-        let handle = spawn_room(
+        let handle = match spawn_room(
             room,
             room_id.clone(),
             name.to_string(),
             self.process_id.clone(),
             options,
         )
-        .await;
+        .await
+        {
+            Ok(handle) => handle,
+            Err(message) => {
+                return Err(MatchMakeError::new(
+                    agoraeus_protocol::error_code::APPLICATION_ERROR,
+                    message,
+                ));
+            }
+        };
         if self.rooms.contains_key(&handle.room_id) {
             handle.shutdown();
             return Err(MatchMakeError::new(

@@ -476,6 +476,61 @@ mod tests {
         items: ArraySchema<Item>,
     }
 
+    struct PanicCreateRoom {
+        state: TestState,
+    }
+
+    impl PanicCreateRoom {
+        fn new() -> Self {
+            Self {
+                state: TestState {
+                    items: ArraySchema::new(),
+                },
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Room for PanicCreateRoom {
+        fn state(&mut self) -> &mut dyn Schema {
+            &mut self.state
+        }
+
+        async fn on_create(&mut self, _options: &Value) {
+            panic!("intentional onCreate panic")
+        }
+    }
+
+    struct PanicJoinRoom {
+        state: TestState,
+    }
+
+    impl PanicJoinRoom {
+        fn new() -> Self {
+            Self {
+                state: TestState {
+                    items: ArraySchema::new(),
+                },
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Room for PanicJoinRoom {
+        fn state(&mut self) -> &mut dyn Schema {
+            &mut self.state
+        }
+
+        async fn on_join(
+            &mut self,
+            _client: &RoomClient,
+            _options: &Value,
+            _auth: &Value,
+        ) -> Result<(), agoraeus_core::JoinError> {
+            panic!("intentional onJoin panic")
+        }
+    }
+
     struct CustomIdRoom {
         context: Option<RoomContext>,
     }
@@ -1012,6 +1067,50 @@ mod tests {
         assert_eq!(ack["child"]["value"], 5);
         assert_eq!(ack["items"], serde_json::json!([7, 9]));
         assert_eq!(ack["scores"], serde_json::json!({"a": 1, "b": 2}));
+        room.leave().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn panicking_on_create_returns_application_error() {
+        let server = Server::new();
+        server.define("panic_create", || Box::new(PanicCreateRoom::new()));
+        let error = server
+            .create_room("panic_create", Value::Nil)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, agoraeus_protocol::error_code::APPLICATION_ERROR);
+        assert!(server.matchmaker().list_rooms().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn panicking_on_join_is_reported_without_killing_the_server() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = Server::new();
+        server.define("panic_join", || Box::new(PanicJoinRoom::new()));
+        server.define("ok", || Box::new(TestRoom::new()));
+        tokio::spawn(async move {
+            let _ = server.listen_on(listener).await;
+        });
+
+        let client = agoraeus_client::Client::new(format!("http://{addr}"));
+        let error = match client
+            .join_or_create("panic_join", Value::Map(Vec::new()))
+            .await
+        {
+            Err(error) => error,
+            Ok(_) => panic!("join should fail"),
+        };
+        assert!(matches!(
+            error,
+            agoraeus_client::Error::MatchMake { code, .. }
+                if code == agoraeus_protocol::error_code::APPLICATION_ERROR
+        ));
+
+        let mut room = client
+            .join_or_create("ok", Value::Map(Vec::new()))
+            .await
+            .unwrap();
         room.leave().await.unwrap();
     }
 
