@@ -1391,11 +1391,19 @@ mod tests {
             .stderr(Stdio::null())
             .spawn()
             .expect("redis-server");
-        for _ in 0..50 {
+        let mut ready = false;
+        for _ in 0..100 {
             if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                ready = true;
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        if !ready {
+            let _ = child.kill();
+            let _ = child.wait();
+            eprintln!("temporary redis-server did not start; skipping outage test");
+            return;
         }
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
