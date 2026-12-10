@@ -14,7 +14,6 @@ categories = ["game-development", "network-programming", "web-programming::webso
 all-features = true
 
 [dependencies]
-async-trait.workspace = true
 agoraeus-core.workspace = true
 redis = { workspace = true, optional = true }
 agoraeus-protocol.workspace = true

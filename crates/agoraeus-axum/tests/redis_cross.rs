@@ -24,7 +24,6 @@ impl TestRoom {
     }
 }
 
-#[async_trait::async_trait]
 impl Room for TestRoom {
     fn state(&mut self) -> &mut dyn Schema {
         &mut self.state

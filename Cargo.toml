@@ -14,21 +14,20 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 rust-version = "1.85"
 
 [workspace.dependencies]
-agoraeus-schema = { version = "0.1.0", path = "crates/agoraeus-schema" }
-agoraeus-derive = { version = "0.1.0", path = "crates/agoraeus-derive" }
-agoraeus-protocol = { version = "0.1.0", path = "crates/agoraeus-protocol" }
-agoraeus-core = { version = "0.1.0", path = "crates/agoraeus-core" }
-agoraeus-axum = { version = "0.1.0", path = "crates/agoraeus-axum" }
-agoraeus-client = { version = "0.1.0", path = "crates/agoraeus-client" }
-agoraeus = { version = "0.1.0", path = "crates/agoraeus" }
+agoraeus-schema = { version = "0.1.1", path = "crates/agoraeus-schema" }
+agoraeus-derive = { version = "0.1.1", path = "crates/agoraeus-derive" }
+agoraeus-protocol = { version = "0.1.1", path = "crates/agoraeus-protocol" }
+agoraeus-core = { version = "0.1.1", path = "crates/agoraeus-core" }
+agoraeus-axum = { version = "0.1.1", path = "crates/agoraeus-axum" }
+agoraeus-client = { version = "0.1.1", path = "crates/agoraeus-client" }
+agoraeus = { version = "0.1.1", path = "crates/agoraeus" }
 
-async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["ws", "macros"] }
 dashmap = "6.2.1"
 futures-util = "0.3.31"

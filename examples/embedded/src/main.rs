@@ -21,7 +21,6 @@ impl CounterRoom {
     }
 }
 
-#[async_trait::async_trait]
 impl Room for CounterRoom {
     fn state(&mut self) -> &mut dyn Schema {
         &mut self.state

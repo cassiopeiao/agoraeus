@@ -243,7 +243,6 @@ impl GameRoom {
     }
 }
 
-#[async_trait::async_trait]
 impl Room for GameRoom {
     fn state(&mut self) -> &mut dyn Schema {
         &mut self.state
@@ -440,6 +439,7 @@ impl Room for GameRoom {
         self.context().broadcast_empty("ping");
     }
 
+    #[allow(clippy::collapsible_if)]
     async fn on_message(&mut self, client: &Client, message_type: &MessageType, data: &Value) {
         let MessageType::String(command) = message_type else {
             return;
@@ -484,18 +484,19 @@ impl Room for GameRoom {
                 }
             }
             "addScore" => {
-                if let Some(score) = data.as_f64()
-                    && self.state.is_started
-                    && let Some(player) = self.state.players.get_mut(&session)
-                {
-                    player.score += score;
+                if let Some(score) = data.as_f64() {
+                    if self.state.is_started {
+                        if let Some(player) = self.state.players.get_mut(&session) {
+                            player.score += score;
+                        }
+                    }
                 }
             }
             "addMiss" => {
-                if self.state.is_started
-                    && let Some(player) = self.state.players.get_mut(&session)
-                {
-                    player.misses += 1.0;
+                if self.state.is_started {
+                    if let Some(player) = self.state.players.get_mut(&session) {
+                        player.misses += 1.0;
+                    }
                 }
             }
             "addHitJudge" => {
@@ -589,10 +590,10 @@ impl Room for GameRoom {
                     .broadcast_after_patch("checkStage", Value::Str(String::new()));
             }
             "verifyChart" => {
-                if let Some(hash) = data.as_str()
-                    && let Some(player) = self.state.players.get_mut(&session)
-                {
-                    player.person.has_song = self.chart_hash == hash;
+                if let Some(hash) = data.as_str() {
+                    if let Some(player) = self.state.players.get_mut(&session) {
+                        player.person.has_song = self.chart_hash == hash;
+                    }
                 }
             }
             "strumPlay" | "charPlay" => {
@@ -629,10 +630,10 @@ impl Room for GameRoom {
                 self.state.health = self.state.health.clamp(0.0, 2.0);
             }
             "noteHold" => {
-                if let Some(hold) = data.as_bool()
-                    && let Some(player) = self.state.players.get_mut(&session)
-                {
-                    player.note_hold = hold;
+                if let Some(hold) = data.as_bool() {
+                    if let Some(player) = self.state.players.get_mut(&session) {
+                        player.note_hold = hold;
+                    }
                 }
             }
             "playerReady" => {
@@ -727,17 +728,17 @@ impl Room for GameRoom {
                 }
             }
             "updateSongFP" => {
-                if let Some(points) = data.as_f64()
-                    && let Some(player) = self.state.players.get_mut(&session)
-                {
-                    player.song_points = points;
+                if let Some(points) = data.as_f64() {
+                    if let Some(player) = self.state.players.get_mut(&session) {
+                        player.song_points = points;
+                    }
                 }
             }
             "updateMaxCombo" => {
-                if let Some(combo) = data.as_f64()
-                    && let Some(player) = self.state.players.get_mut(&session)
-                {
-                    player.max_combo = combo;
+                if let Some(combo) = data.as_f64() {
+                    if let Some(player) = self.state.players.get_mut(&session) {
+                        player.max_combo = combo;
+                    }
                 }
             }
             "updateFP" => {

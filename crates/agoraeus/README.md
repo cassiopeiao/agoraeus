@@ -40,7 +40,7 @@ layer share only concurrent maps and atomic counters.
 
 ```toml
 [dependencies]
-agoraeus = "0.1.0" # axum transport enabled by default
+agoraeus = "0.1.1" # axum transport enabled by default
 ```
 
 ```rust
@@ -56,18 +56,18 @@ The crate exposes `agoraeus::core`, `agoraeus::schema`, `agoraeus::protocol`,
 To use the runtime without an HTTP server:
 
 ```toml
-agoraeus = { version = "0.1.0", default-features = false }
+agoraeus = { version = "0.1.1", default-features = false }
 ```
 
 Enable Redis matchmaking with:
 
 ```toml
-agoraeus = { version = "0.1.0", features = ["axum", "redis"] }
+agoraeus = { version = "0.1.1", features = ["axum", "redis"] }
 ```
 
 ## Quick start
 
-Lifecycle hooks use `#[async_trait]`; add `async-trait` to your dependencies.
+Lifecycle hooks are plain `async fn` methods.
 
 ```rust
 use agoraeus::axum::Server;
@@ -96,7 +96,6 @@ impl ChatRoom {
     }
 }
 
-#[async_trait::async_trait]
 impl Room for ChatRoom {
     fn state(&mut self) -> &mut dyn Schema {
         &mut self.state
@@ -179,7 +178,7 @@ Each room runs in its own Tokio task. The task owns the only `&mut Room`, so sta
 need a lock, and commands are serialized by the room's mpsc queue.
 
 `on_create`, `on_auth`, `on_join`, `on_drop`, `on_reconnect`, `on_leave`,
-`on_before_patch`, and `on_dispose` are `async` (through `#[async_trait]`), matching Colyseus'
+`on_before_patch`, and `on_dispose` are `async fn` methods, matching Colyseus'
 lifecycle model. The actor awaits each hook before processing the next command for that room, so a
 slow hook delays that room's queue; other rooms keep running. `on_message`, `on_message_bytes`,
 and `on_request` are also async; the actor still processes one command at a time, so handler code

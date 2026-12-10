@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -9,7 +10,6 @@ use agoraeus_protocol::{ClientFrame, MessageType};
 use agoraeus_schema::{
     Schema, SchemaType, build_handshake, capture, encode_patch, encode_snapshot_full,
 };
-use async_trait::async_trait;
 use futures_util::FutureExt;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
@@ -400,14 +400,19 @@ impl RoomContext {
 }
 
 /// A room implementation. One instance lives inside one tokio task.
-#[async_trait]
+///
+/// Lifecycle hooks are written as `async fn` in implementations. The trait
+/// spells their return types as `impl Future + Send` so the runtime can box
+/// them behind the object-safe [`RoomObject`] bridge.
 pub trait Room: Send + 'static {
     /// Mutable access to the room state. The actor snapshots it every patch
     /// tick and sends `ROOM_STATE_PATCH`; newly joined clients receive a full
     /// `ROOM_STATE`.
     fn state(&mut self) -> &mut dyn Schema;
 
-    async fn on_create(&mut self, _options: &Value) {}
+    fn on_create<'a>(&'a mut self, _options: &'a Value) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     /// Receives the shared control handle before `on_create` runs. Rooms can
     /// call `lock`, `set_private`, `set_unlisted`, or `set_metadata`.
@@ -420,30 +425,42 @@ pub trait Room: Send + 'static {
     /// Called before `on_join`, with the auth data from the matchmaking HTTP
     /// request. The returned value is exposed as `client.auth` and passed to
     /// `on_join`, mirroring Colyseus' auth flow. Return an error to refuse.
-    async fn on_auth(
-        &mut self,
-        _client: &Client,
-        _options: &Value,
-        _auth: &Value,
-    ) -> Result<Value, JoinError> {
-        Ok(Value::Nil)
+    fn on_auth<'a>(
+        &'a mut self,
+        _client: &'a Client,
+        _options: &'a Value,
+        _auth: &'a Value,
+    ) -> impl Future<Output = Result<Value, JoinError>> + Send + 'a {
+        async { Ok(Value::Nil) }
     }
 
-    async fn on_join(
-        &mut self,
-        _client: &Client,
-        _options: &Value,
-        _auth: &Value,
-    ) -> Result<(), JoinError> {
-        Ok(())
+    fn on_join<'a>(
+        &'a mut self,
+        _client: &'a Client,
+        _options: &'a Value,
+        _auth: &'a Value,
+    ) -> impl Future<Output = Result<(), JoinError>> + Send + 'a {
+        async { Ok(()) }
     }
 
-    async fn on_leave(&mut self, _client: &Client, _code: Option<u16>) {}
+    fn on_leave<'a>(
+        &'a mut self,
+        _client: &'a Client,
+        _code: Option<u16>,
+    ) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     /// Called when a joined client's transport drops without a consented
     /// `LEAVE_ROOM`. The seat may still reconnect during the reconnection
     /// window; `on_leave` follows immediately after this hook.
-    async fn on_drop(&mut self, _client: &Client, _code: Option<u16>) {}
+    fn on_drop<'a>(
+        &'a mut self,
+        _client: &'a Client,
+        _code: Option<u16>,
+    ) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     /// Reconnection window for a dropped client. Return `None` to release the
     /// seat immediately. Consented leaves are never reconnectable.
@@ -457,18 +474,29 @@ pub trait Room: Send + 'static {
 
     /// Called when a dropped client successfully reconnects and reuses its
     /// original seat.
-    async fn on_reconnect(&mut self, _client: &Client) {}
+    fn on_reconnect<'a>(&'a mut self, _client: &'a Client) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     /// Called immediately before the room's state patch is captured. Useful for
     /// final state mutations such as clocks or derived values.
-    async fn on_before_patch(&mut self) {}
+    fn on_before_patch<'a>(&'a mut self) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     /// Called by [`RoomContext::set_timeout`] / [`RoomContext::set_interval`].
-    async fn on_timer(&mut self, _id: u64) {}
+    fn on_timer<'a>(&'a mut self, _id: u64) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     /// Invoked when a synchronous room hook panics. The panic is caught at the
     /// actor boundary so one bad message does not take down the room task.
-    async fn on_uncaught_exception(&mut self, _message: String) {}
+    fn on_uncaught_exception<'a>(
+        &'a mut self,
+        _message: String,
+    ) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     /// Validates a decoded `ROOM_DATA` payload before [`Room::on_message`].
     /// Returning `Err` closes the client with `WITH_ERROR` (4002), matching
@@ -485,11 +513,25 @@ pub trait Room: Send + 'static {
     /// Handles a decoded `ROOM_DATA` payload. The actor awaits this method, so
     /// implementations may perform database or network I/O. Commands for the
     /// same room are queued while it runs.
-    async fn on_message(&mut self, _client: &Client, _message_type: &MessageType, _data: &Value) {}
+    fn on_message<'a>(
+        &'a mut self,
+        _client: &'a Client,
+        _message_type: &'a MessageType,
+        _data: &'a Value,
+    ) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     /// Handles a raw `ROOM_DATA_BYTES` payload. Like [`Room::on_message`], this
     /// is awaited by the room actor.
-    async fn on_message_bytes(&mut self, _client: &Client, _message_type: &str, _payload: &[u8]) {}
+    fn on_message_bytes<'a>(
+        &'a mut self,
+        _client: &'a Client,
+        _message_type: &'a str,
+        _payload: &'a [u8],
+    ) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     /// Deprecated `ROOM_DATA_SCHEMA` payload. The bytes are the schema-encoded
     /// message body; no reflection metadata is assumed here.
@@ -567,20 +609,22 @@ pub trait Room: Send + 'static {
 
     /// Handles a `ROOM_REQUEST`. A room without an explicit request handler
     /// replies with the Colyseus `no_handler` error.
-    async fn on_request(
-        &mut self,
-        _client: &Client,
-        _message_type: &MessageType,
-        _data: &Value,
-    ) -> RequestOutcome {
-        RequestOutcome::Error(RequestError::new("no_handler", "no handler for request"))
+    fn on_request<'a>(
+        &'a mut self,
+        _client: &'a Client,
+        _message_type: &'a MessageType,
+        _data: &'a Value,
+    ) -> impl Future<Output = RequestOutcome> + Send + 'a {
+        async { RequestOutcome::Error(RequestError::new("no_handler", "no handler for request")) }
     }
 
     fn on_update(&mut self, _dt: f32) {}
 
     /// Called once when the room actor stops. Runs after the last client has
     /// been disconnected and before the room task exits.
-    async fn on_dispose(&mut self) {}
+    fn on_dispose<'a>(&'a mut self) -> impl Future<Output = ()> + Send + 'a {
+        async {}
+    }
 
     fn max_clients(&self) -> usize {
         usize::MAX
@@ -588,6 +632,286 @@ pub trait Room: Send + 'static {
 
     fn patch_rate_ms(&self) -> u64 {
         50
+    }
+}
+
+/// Object-safe bridge for [`Room`], used by [`crate::MatchMaker`].
+///
+/// Implemented automatically for every `Room`. Applications normally do not
+/// name this trait directly.
+#[doc(hidden)]
+pub trait RoomObject: Send + 'static {
+    fn state(&mut self) -> &mut dyn Schema;
+    fn set_control(&mut self, control: RoomControl);
+    fn set_context(&mut self, context: RoomContext);
+    fn allow_reconnection(&self, client: &Client, consented: bool) -> Option<Duration>;
+    fn validate_message(
+        &self,
+        client: &Client,
+        message_type: &MessageType,
+        data: &Value,
+    ) -> Result<(), String>;
+    fn on_message_schema(&mut self, client: &Client, message_type: &MessageType, payload: &[u8]);
+    fn message_schema(&self, message_type: &MessageType) -> Option<SchemaType>;
+    fn on_message_schema_value(
+        &mut self,
+        client: &Client,
+        message_type: &MessageType,
+        value: &serde_json::Value,
+    );
+    fn on_message_schema_typed(
+        &mut self,
+        client: &Client,
+        message_type: &MessageType,
+        frame: &InputFrame,
+    );
+    fn on_input(&mut self, client: &Client, reliable: bool, timed: bool, payload: &[u8]);
+    fn input_type(&self) -> Option<SchemaType>;
+    fn input_options(&self) -> InputOptions;
+    fn on_input_typed(&mut self, client: &Client, reliable: bool, timed: bool, input: &InputFrame);
+    fn on_input_buffered(&mut self, client: &Client, buffer: &InputBuffer);
+    fn on_update(&mut self, dt: f32);
+    fn max_clients(&self) -> usize;
+    fn patch_rate_ms(&self) -> u64;
+
+    fn on_create<'a>(
+        &'a mut self,
+        options: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    fn on_auth<'a>(
+        &'a mut self,
+        client: &'a Client,
+        options: &'a Value,
+        auth: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = Result<Value, JoinError>> + Send + 'a>>;
+    fn on_join<'a>(
+        &'a mut self,
+        client: &'a Client,
+        options: &'a Value,
+        auth: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = Result<(), JoinError>> + Send + 'a>>;
+    fn on_leave<'a>(
+        &'a mut self,
+        client: &'a Client,
+        code: Option<u16>,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    fn on_drop<'a>(
+        &'a mut self,
+        client: &'a Client,
+        code: Option<u16>,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    fn on_reconnect<'a>(
+        &'a mut self,
+        client: &'a Client,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    fn on_before_patch<'a>(&'a mut self) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    fn on_timer<'a>(&'a mut self, id: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    fn on_uncaught_exception<'a>(
+        &'a mut self,
+        message: String,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    fn on_message<'a>(
+        &'a mut self,
+        client: &'a Client,
+        message_type: &'a MessageType,
+        data: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    fn on_message_bytes<'a>(
+        &'a mut self,
+        client: &'a Client,
+        message_type: &'a str,
+        payload: &'a [u8],
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    fn on_request<'a>(
+        &'a mut self,
+        client: &'a Client,
+        message_type: &'a MessageType,
+        data: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = RequestOutcome> + Send + 'a>>;
+    fn on_dispose<'a>(&'a mut self) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+}
+
+impl<T: Room> RoomObject for T {
+    fn state(&mut self) -> &mut dyn Schema {
+        <T as Room>::state(self)
+    }
+
+    fn set_control(&mut self, control: RoomControl) {
+        <T as Room>::set_control(self, control)
+    }
+
+    fn set_context(&mut self, context: RoomContext) {
+        <T as Room>::set_context(self, context)
+    }
+
+    fn allow_reconnection(&self, client: &Client, consented: bool) -> Option<Duration> {
+        <T as Room>::allow_reconnection(self, client, consented)
+    }
+
+    fn validate_message(
+        &self,
+        client: &Client,
+        message_type: &MessageType,
+        data: &Value,
+    ) -> Result<(), String> {
+        <T as Room>::validate_message(self, client, message_type, data)
+    }
+
+    fn on_message_schema(&mut self, client: &Client, message_type: &MessageType, payload: &[u8]) {
+        <T as Room>::on_message_schema(self, client, message_type, payload)
+    }
+
+    fn message_schema(&self, message_type: &MessageType) -> Option<SchemaType> {
+        <T as Room>::message_schema(self, message_type)
+    }
+
+    fn on_message_schema_value(
+        &mut self,
+        client: &Client,
+        message_type: &MessageType,
+        value: &serde_json::Value,
+    ) {
+        <T as Room>::on_message_schema_value(self, client, message_type, value)
+    }
+
+    fn on_message_schema_typed(
+        &mut self,
+        client: &Client,
+        message_type: &MessageType,
+        frame: &InputFrame,
+    ) {
+        <T as Room>::on_message_schema_typed(self, client, message_type, frame)
+    }
+
+    fn on_input(&mut self, client: &Client, reliable: bool, timed: bool, payload: &[u8]) {
+        <T as Room>::on_input(self, client, reliable, timed, payload)
+    }
+
+    fn input_type(&self) -> Option<SchemaType> {
+        <T as Room>::input_type(self)
+    }
+
+    fn input_options(&self) -> InputOptions {
+        <T as Room>::input_options(self)
+    }
+
+    fn on_input_typed(&mut self, client: &Client, reliable: bool, timed: bool, input: &InputFrame) {
+        <T as Room>::on_input_typed(self, client, reliable, timed, input)
+    }
+
+    fn on_input_buffered(&mut self, client: &Client, buffer: &InputBuffer) {
+        <T as Room>::on_input_buffered(self, client, buffer)
+    }
+
+    fn on_update(&mut self, dt: f32) {
+        <T as Room>::on_update(self, dt)
+    }
+
+    fn max_clients(&self) -> usize {
+        <T as Room>::max_clients(self)
+    }
+
+    fn patch_rate_ms(&self) -> u64 {
+        <T as Room>::patch_rate_ms(self)
+    }
+
+    fn on_create<'a>(
+        &'a mut self,
+        options: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_create(self, options))
+    }
+
+    fn on_auth<'a>(
+        &'a mut self,
+        client: &'a Client,
+        options: &'a Value,
+        auth: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = Result<Value, JoinError>> + Send + 'a>> {
+        Box::pin(<T as Room>::on_auth(self, client, options, auth))
+    }
+
+    fn on_join<'a>(
+        &'a mut self,
+        client: &'a Client,
+        options: &'a Value,
+        auth: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = Result<(), JoinError>> + Send + 'a>> {
+        Box::pin(<T as Room>::on_join(self, client, options, auth))
+    }
+
+    fn on_leave<'a>(
+        &'a mut self,
+        client: &'a Client,
+        code: Option<u16>,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_leave(self, client, code))
+    }
+
+    fn on_drop<'a>(
+        &'a mut self,
+        client: &'a Client,
+        code: Option<u16>,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_drop(self, client, code))
+    }
+
+    fn on_reconnect<'a>(
+        &'a mut self,
+        client: &'a Client,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_reconnect(self, client))
+    }
+
+    fn on_before_patch<'a>(&'a mut self) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_before_patch(self))
+    }
+
+    fn on_timer<'a>(&'a mut self, id: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_timer(self, id))
+    }
+
+    fn on_uncaught_exception<'a>(
+        &'a mut self,
+        message: String,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_uncaught_exception(self, message))
+    }
+
+    fn on_message<'a>(
+        &'a mut self,
+        client: &'a Client,
+        message_type: &'a MessageType,
+        data: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_message(self, client, message_type, data))
+    }
+
+    fn on_message_bytes<'a>(
+        &'a mut self,
+        client: &'a Client,
+        message_type: &'a str,
+        payload: &'a [u8],
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_message_bytes(
+            self,
+            client,
+            message_type,
+            payload,
+        ))
+    }
+
+    fn on_request<'a>(
+        &'a mut self,
+        client: &'a Client,
+        message_type: &'a MessageType,
+        data: &'a Value,
+    ) -> Pin<Box<dyn Future<Output = RequestOutcome> + Send + 'a>> {
+        Box::pin(<T as Room>::on_request(self, client, message_type, data))
+    }
+
+    fn on_dispose<'a>(&'a mut self) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(<T as Room>::on_dispose(self))
     }
 }
 
@@ -874,7 +1198,7 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
 /// Spawns the room actor. `on_create` is called before the first command is
 /// processed, so it can initialize state without holding any lock.
 pub async fn spawn_room(
-    mut room: Box<dyn Room>,
+    mut room: Box<dyn RoomObject>,
     room_id: String,
     name: String,
     process_id: String,
@@ -1304,11 +1628,12 @@ pub async fn spawn_room(
                                             let reconnection = room
                                                 .allow_reconnection(&record.client, false)
                                                 .map(|duration| now + duration);
-                                            if reconnection.is_none()
-                                                && let Err(payload) =
+                                            if reconnection.is_none() {
+                                                if let Err(payload) =
                                                     guard(room.on_leave(&record.client, code)).await
-                                            {
-                                                room.on_uncaught_exception(panic_message(payload)).await;
+                                                {
+                                                    room.on_uncaught_exception(panic_message(payload)).await;
+                                                }
                                             }
                                             record.disconnected_at = Some(now);
                                             record.reconnect_deadline = reconnection;

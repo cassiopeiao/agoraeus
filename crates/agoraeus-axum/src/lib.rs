@@ -72,7 +72,7 @@ impl Server {
 
     pub fn define<F>(&self, name: impl Into<String>, factory: F) -> &Self
     where
-        F: Fn() -> Box<dyn agoraeus_core::Room> + Send + Sync + 'static,
+        F: Fn() -> Box<dyn agoraeus_core::RoomObject> + Send + Sync + 'static,
     {
         self.matchmaker.define(name, factory);
         self
@@ -509,7 +509,6 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Room for PanicCreateRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -534,7 +533,6 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Room for PanicJoinRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -560,7 +558,6 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Room for CustomIdRoom {
         fn state(&mut self) -> &mut dyn Schema {
             panic!("custom id room has no state")
@@ -625,7 +622,6 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Room for ContextRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -706,7 +702,6 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Room for GraceRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -751,7 +746,6 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Room for TestRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -873,7 +867,6 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Room for ControlRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -894,7 +887,6 @@ mod tests {
         state: TestState,
     }
 
-    #[async_trait::async_trait]
     impl Room for NoReconnectRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -1279,7 +1271,6 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Room for UnlistedRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -1618,7 +1609,6 @@ mod tests {
         state: TestState,
     }
 
-    #[async_trait::async_trait]
     impl Room for AuthRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state

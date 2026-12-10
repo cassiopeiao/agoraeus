@@ -11,7 +11,7 @@
 //! Disable default features to use the runtime without an HTTP integration:
 //!
 //! ```toml
-//! agoraeus = { version = "0.1.0", default-features = false }
+//! agoraeus = { version = "0.1.1", default-features = false }
 //! ```
 //!
 //! Then enable the transport that fits the application. The `axum` feature is

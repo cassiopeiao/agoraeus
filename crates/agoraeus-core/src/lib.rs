@@ -26,5 +26,5 @@ pub use matchmaker::{
 pub use redis::{RedisBackend, RedisError};
 pub use room::{
     ClientInfo, JoinError, RequestError, RequestOutcome, Room, RoomContext, RoomControl,
-    RoomHandle, spawn_room,
+    RoomHandle, RoomObject, spawn_room,
 };
