@@ -16,6 +16,9 @@ pub struct Client {
     pub session_id: String,
     /// Data returned by `Room::on_auth`. Mirrors Colyseus' `client.auth`.
     pub auth: Value,
+    /// Token used to reconnect this seat. Mirrors Colyseus'
+    /// `client.reconnectionToken`.
+    pub reconnection_token: String,
     tx: mpsc::UnboundedSender<Outbound>,
 }
 
@@ -23,11 +26,13 @@ impl Client {
     pub(crate) fn new(
         session_id: String,
         auth: Value,
+        reconnection_token: String,
         tx: mpsc::UnboundedSender<Outbound>,
     ) -> Self {
         Self {
             session_id,
             auth,
+            reconnection_token,
             tx,
         }
     }

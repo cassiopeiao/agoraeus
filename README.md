@@ -185,7 +185,8 @@ slow hook delays that room's queue; other rooms keep running. `on_message`, `on_
 and `on_request` are also async; the actor still processes one command at a time, so handler code
 can await database/HTTP work without interleaving with other commands for the same room.
 `on_update` remains synchronous and runs on the patch tick. `on_dispose` runs once when the room
-task stops.
+task stops. Inside hooks, `Client` exposes `session_id`, `auth`, and `reconnection_token`, matching
+the commonly used Colyseus client fields.
 
 A dropped client is retained for 30 seconds by default. Override
 `Room::allow_reconnection(&self, client, consented)` to return a different window, or `None` to

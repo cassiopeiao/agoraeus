@@ -149,6 +149,7 @@ impl RoomControl {
 pub struct ClientInfo {
     pub session_id: String,
     pub auth: Value,
+    pub reconnection_token: String,
 }
 
 /// A cloneable handle to the room actor. Pass it to the room through
@@ -603,6 +604,7 @@ fn sync_clients(connected: &HashMap<String, ClientRecord>, view: &RwLock<Vec<Cli
         .map(|record| ClientInfo {
             session_id: record.client.session_id.clone(),
             auth: record.client.auth.clone(),
+            reconnection_token: record.client.reconnection_token.clone(),
         })
         .collect();
     *view.write().expect("room clients lock poisoned") = snapshot;
@@ -935,7 +937,7 @@ pub async fn spawn_room(
                                 auth.clone()
                             } else {
                                 let auth_result = guard(room.on_auth(
-                                    &Client::new(session_id.clone(), Value::Nil, tx.clone()),
+                                    &Client::new(session_id.clone(), Value::Nil, token.clone(), tx.clone()),
                                     &options,
                                     &auth,
                                 ))
@@ -944,7 +946,7 @@ pub async fn spawn_room(
                                     Ok(Ok(data)) => data,
                                     Ok(Err(error)) => {
                                         let client =
-                                            Client::new(session_id.clone(), Value::Nil, tx);
+                                            Client::new(session_id.clone(), Value::Nil, token.clone(), tx);
                                         client.send_raw(agoraeus_protocol::encode_error(
                                             error.code,
                                             &error.message,
@@ -957,7 +959,7 @@ pub async fn spawn_room(
                                         room.on_uncaught_exception(panic_message(payload)).await;
                                         let error = JoinError::application("onAuth panicked");
                                         let client =
-                                            Client::new(session_id.clone(), Value::Nil, tx);
+                                            Client::new(session_id.clone(), Value::Nil, token.clone(), tx);
                                         client.send_raw(agoraeus_protocol::encode_error(
                                             error.code,
                                             &error.message,
@@ -968,7 +970,7 @@ pub async fn spawn_room(
                                     }
                                 }
                             };
-                            let client = Client::new(session_id.clone(), auth_data.clone(), tx);
+                            let client = Client::new(session_id.clone(), auth_data.clone(), token.clone(), tx);
                             if reconnecting {
                                 if let Err(payload) = guard(room.on_reconnect(&client)).await {
                                     room.on_uncaught_exception(panic_message(payload)).await;
