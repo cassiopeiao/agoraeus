@@ -549,7 +549,7 @@ pub trait Room: Send + 'static {
     async fn on_dispose(&mut self) {}
 
     fn max_clients(&self) -> usize {
-        16
+        usize::MAX
     }
 
     fn patch_rate_ms(&self) -> u64 {

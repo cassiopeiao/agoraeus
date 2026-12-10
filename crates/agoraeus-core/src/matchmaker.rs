@@ -666,7 +666,7 @@ impl MatchMaker {
             room_id: room.room_id.clone(),
             process_id: room.process_id.clone(),
             clients: room.slot_count(),
-            max_clients: Some(room.max_clients()),
+            max_clients: (room.max_clients() != usize::MAX).then_some(room.max_clients()),
             created_at,
             public_address: self.public_address(),
             locked: room.control().is_locked(),

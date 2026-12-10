@@ -240,6 +240,8 @@ impl Room for ChatRoom {
 until the client acknowledgement and the first full state, so a joining client receives them in
 the same order as the official SDK. It also exposes `set_max_clients` for runtime capacity
 changes and `set_auto_dispose(false)` for persistent rooms that should not be swept when empty.
+Rooms are unlimited by default, like Colyseus' `maxClients = Infinity`; override `max_clients()`
+or call `set_max_clients` to cap them.
 `set_timeout(delay, id)` and `set_interval(period, id)` schedule `Room::on_timer(id)`, which is
 useful for heartbeat/ping timers; `clear_timeout(id)` / `clear_interval(id)` cancel them.
 `Client::error(code, message)` sends a Colyseus `ERROR` frame

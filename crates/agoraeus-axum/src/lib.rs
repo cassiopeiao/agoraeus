@@ -1274,6 +1274,7 @@ mod tests {
             .find(|entry| entry["roomId"] == room_id.as_str())
             .expect("room listing");
         assert_eq!(found["metadata"]["kind"], "controlled");
+        assert!(found["maxClients"].is_null());
 
         let by_name: serde_json::Value = reqwest::get(format!("http://{addr}/rooms/control"))
             .await
