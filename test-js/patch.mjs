@@ -18,6 +18,7 @@ console.log("META", JSON.stringify(room.state.meta));
 room.send("bump", {});
 await sleep(200);
 console.log("BUMP", room.state.meta.count, JSON.stringify(room.state.scores), room.state.scores.carol, room.state.scores.get?.("carol"), JSON.stringify(room.state.flags));
+if (room.state.player.score !== 43) throw new Error("inherited player.score patch failed");
 room.send("remove", {});
 await sleep(200);
 console.log("REMOVE", room.state.scores.bob, JSON.stringify(room.state.flags));

@@ -419,7 +419,8 @@ mod tests {
     use super::*;
     use agoraeus_client::RoomEvent;
     use agoraeus_core::{
-        Client as RoomClient, InputFrame, MessageType, RequestOutcome, Room, RoomControl,
+        Client as RoomClient, InputFrame, MessageType, RequestOutcome, Room, RoomContext,
+        RoomControl,
     };
     use agoraeus_schema::{ArraySchema, MapSchema, Schema, SchemaType};
     use std::time::Duration;
@@ -466,6 +467,51 @@ mod tests {
         }
     }
 
+    struct ContextRoom {
+        state: TestState,
+        context: Option<RoomContext>,
+    }
+
+    impl ContextRoom {
+        fn new() -> Self {
+            Self {
+                state: TestState {
+                    items: ArraySchema::new(),
+                },
+                context: None,
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Room for ContextRoom {
+        fn state(&mut self) -> &mut dyn Schema {
+            &mut self.state
+        }
+
+        fn set_context(&mut self, context: RoomContext) {
+            self.context = Some(context);
+        }
+
+        async fn on_join(
+            &mut self,
+            _client: &RoomClient,
+            _options: &Value,
+            _auth: &Value,
+        ) -> Result<(), agoraeus_core::JoinError> {
+            if let Some(context) = &self.context {
+                context.broadcast(
+                    "welcome",
+                    Value::Map(vec![(
+                        Value::Str("kind".into()),
+                        Value::Str("joined".into()),
+                    )]),
+                );
+            }
+            Ok(())
+        }
+    }
+
     #[async_trait::async_trait]
     impl Room for TestRoom {
         fn state(&mut self) -> &mut dyn Schema {
@@ -496,7 +542,12 @@ mod tests {
             });
         }
 
-        fn on_message(&mut self, _client: &RoomClient, message_type: &MessageType, data: &Value) {
+        async fn on_message(
+            &mut self,
+            _client: &RoomClient,
+            message_type: &MessageType,
+            data: &Value,
+        ) {
             if message_type == &MessageType::String("add".into()) {
                 if let Some(text) = data.get("text").and_then(Value::as_str) {
                     self.state.items.push(Item {
@@ -542,7 +593,7 @@ mod tests {
             );
         }
 
-        fn on_request(
+        async fn on_request(
             &mut self,
             _client: &RoomClient,
             message_type: &MessageType,
@@ -1293,5 +1344,43 @@ mod tests {
         }));
 
         drop(first);
+    }
+    #[tokio::test]
+    async fn room_context_broadcasts_to_joined_clients() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = Server::new();
+        server.define("context", || Box::new(ContextRoom::new()));
+        tokio::spawn(async move {
+            let _ = server.listen_on(listener).await;
+        });
+
+        let client = agoraeus_client::Client::new(format!("http://{addr}"));
+        let mut room = client
+            .join_or_create("context", Value::Map(Vec::new()))
+            .await
+            .unwrap();
+        let event = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                match room.next_event().await.unwrap() {
+                    Some(RoomEvent::Message {
+                        message_type: MessageType::String(kind),
+                        data,
+                    }) if kind == "welcome" => break data,
+                    Some(_) => continue,
+                    None => panic!("connection closed before welcome"),
+                }
+            }
+        })
+        .await
+        .expect("welcome broadcast timed out");
+        assert_eq!(
+            event,
+            Value::Map(vec![(
+                Value::Str("kind".into()),
+                Value::Str("joined".into())
+            )])
+        );
+        room.leave().await.unwrap();
     }
 }

@@ -112,7 +112,7 @@ impl Room for ChatRoom {
         Ok(())
     }
 
-    fn on_message(&mut self, client: &Client, kind: &MessageType, data: &Value) {
+    async fn on_message(&mut self, client: &Client, kind: &MessageType, data: &Value) {
         if kind == &MessageType::String("chat".into()) {
             if let Some(text) = data.get("text").and_then(Value::as_str) {
                 self.state.messages.push(Message {
@@ -179,9 +179,11 @@ need a lock, and commands are serialized by the room's mpsc queue.
 `on_create`, `on_auth`, `on_join`, `on_drop`, `on_reconnect`, `on_leave`,
 `on_before_patch`, and `on_dispose` are `async` (through `#[async_trait]`), matching Colyseus'
 lifecycle model. The actor awaits each hook before processing the next command for that room, so a
-slow hook delays that room's queue; other rooms keep running. `on_message`, `on_request`, and
-`on_update` remain synchronous so a room cannot interleave state mutations. `on_dispose` runs once
-when the room task stops.
+slow hook delays that room's queue; other rooms keep running. `on_message`, `on_message_bytes`,
+and `on_request` are also async; the actor still processes one command at a time, so handler code
+can await database/HTTP work without interleaving with other commands for the same room.
+`on_update` remains synchronous and runs on the patch tick. `on_dispose` runs once when the room
+task stops.
 
 A dropped client is retained for 30 seconds by default. Override
 `Room::allow_reconnection(&self, client, consented)` to return a different window, or `None` to
@@ -196,12 +198,70 @@ cross-process `roomcaches` listings; locked/private rooms are skipped by `joinOr
 `joinById` rejects a locked or full room with `522` (`MATCHMAKE_INVALID_ROOM_ID`), matching
 Colyseus' room-level checks.
 
+### Broadcasting and connected clients
+
+Store the `RoomContext` passed to `Room::set_context` before `on_create`:
+
+```rust
+struct ChatRoom {
+    state: ChatState,
+    context: Option<RoomContext>,
+}
+
+impl Room for ChatRoom {
+    fn set_context(&mut self, context: RoomContext) {
+        self.context = Some(context);
+    }
+
+    async fn on_message(&mut self, client: &Client, _kind: &MessageType, _data: &Value) {
+        if let Some(context) = &self.context {
+            context.broadcast_except(
+                &client.session_id,
+                "system",
+                Value::Str(format!("{} sent a message", client.session_id)),
+            );
+        }
+    }
+}
+```
+
+`RoomContext` provides `broadcast`, `broadcast_empty` (no payload bytes), `broadcast_except`,
+`broadcast_after_patch` (the Colyseus `afterNextPatch` option), and a `clients()` snapshot with
+`session_id` and `auth` for every connected client. Broadcasts issued during `on_join` are queued
+until the client acknowledgement and the first full state, so a joining client receives them in
+the same order as the official SDK. It also exposes `set_max_clients` for runtime capacity
+changes and `set_auto_dispose(false)` for persistent rooms that should not be swept when empty.
+`Client::error(code, message)` sends a Colyseus `ERROR` frame without closing the connection.
+
 ## Schema support
 
 `#[derive(Schema)]` supports primitives, nested schema references, `ArraySchema<T>`, `Vec<T>`,
 `MapSchema<T>`, `SetSchema<T>`, and `CollectionSchema<T>`. Field names and types are exposed to the
 client through the reflection handshake, so the official SDK constructs the same classes it would
 for a TypeScript room.
+
+Schema inheritance follows Colyseus' class inheritance. Use `#[agoraeus(extends = Base)]` and a
+parent field marked with `#[agoraeus(parent)]`:
+
+```rust
+#[derive(Schema)]
+struct Person {
+    name: String,
+    ping: u16,
+}
+
+#[derive(Schema)]
+#[agoraeus(extends = Person)]
+struct Player {
+    #[agoraeus(parent)]
+    person: Person,
+    score: u32,
+}
+```
+
+The derive exposes the combined field list, delegates base fields to `person`, and implements
+`Deref`/`DerefMut` to `Person`. Reflection writes `extendsId` and only the child's own fields, so
+the official SDK reconstructs `Player extends Person` and applies inherited fields correctly.
 
 State changes are sent as `ROOM_STATE_PATCH`; newly joined clients still receive a full
 `ROOM_STATE`. Reference ids are stable for the lifetime of a room and never reused, so the

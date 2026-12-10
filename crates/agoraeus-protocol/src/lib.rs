@@ -74,6 +74,24 @@ pub enum MessageType {
     Number(i64),
 }
 
+impl From<&str> for MessageType {
+    fn from(value: &str) -> Self {
+        Self::String(value.to_owned())
+    }
+}
+
+impl From<String> for MessageType {
+    fn from(value: String) -> Self {
+        Self::String(value)
+    }
+}
+
+impl From<i64> for MessageType {
+    fn from(value: i64) -> Self {
+        Self::Number(value)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum ClientFrame {
     JoinAck,
@@ -423,6 +441,15 @@ pub fn encode_room_data(message_type: &str, data: &Value) -> Vec<u8> {
     let mut out = vec![protocol::ROOM_DATA];
     write_string(&mut out, message_type);
     msgpack::encode_into(data, &mut out);
+    out
+}
+
+pub fn encode_room_data_empty(message_type: &MessageType) -> Vec<u8> {
+    let mut out = vec![protocol::ROOM_DATA];
+    match message_type {
+        MessageType::String(value) => write_string(&mut out, value),
+        MessageType::Number(value) => write_int(&mut out, *value),
+    }
     out
 }
 

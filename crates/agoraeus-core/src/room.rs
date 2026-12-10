@@ -1,6 +1,6 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use agoraeus_protocol::msgpack::Value;
@@ -9,6 +9,7 @@ use agoraeus_schema::{
     Schema, SchemaType, build_handshake, capture, encode_patch, encode_snapshot_full,
 };
 use async_trait::async_trait;
+use futures_util::FutureExt;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
@@ -142,6 +143,97 @@ impl RoomControl {
     }
 }
 
+/// A joined client as seen by [`RoomContext`].
+#[derive(Clone, Debug)]
+pub struct ClientInfo {
+    pub session_id: String,
+    pub auth: Value,
+}
+
+/// A cloneable handle to the room actor. Pass it to the room through
+/// [`Room::set_context`] to broadcast messages or inspect connected clients
+/// from inside lifecycle hooks.
+#[derive(Clone)]
+pub struct RoomContext {
+    room_id: String,
+    tx: mpsc::UnboundedSender<RoomCommand>,
+    clients: Arc<RwLock<Vec<ClientInfo>>>,
+    max_clients: Arc<AtomicUsize>,
+    auto_dispose: Arc<AtomicBool>,
+}
+
+impl RoomContext {
+    pub fn room_id(&self) -> &str {
+        &self.room_id
+    }
+
+    /// Broadcast a msgpack message to every joined client.
+    pub fn broadcast(&self, message_type: impl Into<MessageType>, data: Value) {
+        self.send_broadcast(message_type.into(), Some(data), None, false);
+    }
+
+    /// Broadcast a message with no payload bytes (the official SDK receives
+    /// `undefined` for the payload).
+    pub fn broadcast_empty(&self, message_type: impl Into<MessageType>) {
+        self.send_broadcast(message_type.into(), None, None, false);
+    }
+
+    /// Broadcast a message to every joined client except `except_session_id`.
+    pub fn broadcast_except(
+        &self,
+        except_session_id: impl Into<String>,
+        message_type: impl Into<MessageType>,
+        data: Value,
+    ) {
+        self.send_broadcast(
+            message_type.into(),
+            Some(data),
+            Some(except_session_id.into()),
+            false,
+        );
+    }
+
+    /// Broadcast after the next state patch is sent. Matches Colyseus'
+    /// `{ afterNextPatch: true }` option.
+    pub fn broadcast_after_patch(&self, message_type: impl Into<MessageType>, data: Value) {
+        self.send_broadcast(message_type.into(), Some(data), None, true);
+    }
+
+    /// Snapshot of currently joined clients.
+    pub fn clients(&self) -> Vec<ClientInfo> {
+        self.clients
+            .read()
+            .expect("room clients lock poisoned")
+            .clone()
+    }
+
+    /// Change the room capacity at runtime. Existing clients above the new
+    /// limit stay connected; new reservations are rejected.
+    pub fn set_max_clients(&self, max_clients: usize) {
+        self.max_clients.store(max_clients, Ordering::Release);
+    }
+
+    /// Disable or re-enable automatic disposal after the room becomes empty.
+    pub fn set_auto_dispose(&self, auto_dispose: bool) {
+        self.auto_dispose.store(auto_dispose, Ordering::Release);
+    }
+
+    fn send_broadcast(
+        &self,
+        message_type: MessageType,
+        data: Option<Value>,
+        except: Option<String>,
+        after_patch: bool,
+    ) {
+        let _ = self.tx.send(RoomCommand::Broadcast {
+            message_type,
+            data,
+            except,
+            after_patch,
+        });
+    }
+}
+
 /// A room implementation. One instance lives inside one tokio task.
 #[async_trait]
 pub trait Room: Send + 'static {
@@ -155,6 +247,10 @@ pub trait Room: Send + 'static {
     /// Receives the shared control handle before `on_create` runs. Rooms can
     /// call `lock`, `set_private`, `set_unlisted`, or `set_metadata`.
     fn set_control(&mut self, _control: RoomControl) {}
+
+    /// Receives the room actor handle before `on_create` runs. Store it to
+    /// broadcast messages or inspect connected clients from lifecycle hooks.
+    fn set_context(&mut self, _context: RoomContext) {}
 
     /// Called before `on_join`, with the auth data from the matchmaking HTTP
     /// request. The returned value is exposed as `client.auth` and passed to
@@ -208,9 +304,14 @@ pub trait Room: Send + 'static {
     /// actor boundary so one bad message does not take down the room task.
     async fn on_uncaught_exception(&mut self, _message: String) {}
 
-    fn on_message(&mut self, _client: &Client, _message_type: &MessageType, _data: &Value) {}
+    /// Handles a decoded `ROOM_DATA` payload. The actor awaits this method, so
+    /// implementations may perform database or network I/O. Commands for the
+    /// same room are queued while it runs.
+    async fn on_message(&mut self, _client: &Client, _message_type: &MessageType, _data: &Value) {}
 
-    fn on_message_bytes(&mut self, _client: &Client, _message_type: &str, _payload: &[u8]) {}
+    /// Handles a raw `ROOM_DATA_BYTES` payload. Like [`Room::on_message`], this
+    /// is awaited by the room actor.
+    async fn on_message_bytes(&mut self, _client: &Client, _message_type: &str, _payload: &[u8]) {}
 
     /// Deprecated `ROOM_DATA_SCHEMA` payload. The bytes are the schema-encoded
     /// message body; no reflection metadata is assumed here.
@@ -288,7 +389,7 @@ pub trait Room: Send + 'static {
 
     /// Handles a `ROOM_REQUEST`. A room without an explicit request handler
     /// replies with the Colyseus `no_handler` error.
-    fn on_request(
+    async fn on_request(
         &mut self,
         _client: &Client,
         _message_type: &MessageType,
@@ -333,7 +434,50 @@ pub(crate) enum RoomCommand {
         session_id: String,
         reply: oneshot::Sender<bool>,
     },
+    Broadcast {
+        message_type: MessageType,
+        data: Option<Value>,
+        except: Option<String>,
+        after_patch: bool,
+    },
     Shutdown,
+}
+
+fn sync_clients(connected: &HashMap<String, ClientRecord>, view: &RwLock<Vec<ClientInfo>>) {
+    let snapshot = connected
+        .values()
+        .filter(|record| record.disconnected_at.is_none())
+        .map(|record| ClientInfo {
+            session_id: record.client.session_id.clone(),
+            auth: record.client.auth.clone(),
+        })
+        .collect();
+    *view.write().expect("room clients lock poisoned") = snapshot;
+}
+
+fn broadcast_to(
+    connected: &mut HashMap<String, ClientRecord>,
+    message_type: &MessageType,
+    data: Option<&Value>,
+    except: Option<&str>,
+) {
+    let frame = Arc::new(match data {
+        Some(value) => match message_type {
+            MessageType::String(kind) => agoraeus_protocol::encode_room_data(kind, value),
+            MessageType::Number(kind) => agoraeus_protocol::encode_room_data_number(*kind, value),
+        },
+        None => agoraeus_protocol::encode_room_data_empty(message_type),
+    });
+    for record in connected.values_mut() {
+        if except == Some(record.client.session_id.as_str()) {
+            continue;
+        }
+        if record.joined {
+            record.client.send_shared(frame.clone());
+        } else {
+            record.pending.push(frame.clone());
+        }
+    }
 }
 
 struct ClientRecord {
@@ -345,6 +489,7 @@ struct ClientRecord {
     decoder: agoraeus_protocol::msgpack::Decoder,
     input_decoder: Option<InputDecoder>,
     input_buffer: InputBuffer,
+    pending: Vec<Arc<Vec<u8>>>,
 }
 
 /// Handle used by the matchmaker and the websocket layer to talk to a room.
@@ -353,7 +498,8 @@ pub struct RoomHandle {
     pub room_id: String,
     pub name: String,
     pub process_id: String,
-    pub max_clients: usize,
+    max_clients: Arc<AtomicUsize>,
+    auto_dispose: Arc<AtomicBool>,
     pub(crate) created_at: Instant,
     tx: mpsc::UnboundedSender<RoomCommand>,
     clients: Arc<AtomicUsize>,
@@ -381,8 +527,16 @@ impl RoomHandle {
         self.clients.load(Ordering::Relaxed)
     }
 
+    pub fn max_clients(&self) -> usize {
+        self.max_clients.load(Ordering::Acquire)
+    }
+
+    pub fn auto_dispose(&self) -> bool {
+        self.auto_dispose.load(Ordering::Acquire)
+    }
+
     pub fn is_full(&self) -> bool {
-        self.slots.load(Ordering::Relaxed) >= self.max_clients
+        self.slots.load(Ordering::Relaxed) >= self.max_clients()
     }
 
     pub fn slot_count(&self) -> usize {
@@ -405,7 +559,7 @@ impl RoomHandle {
         }
         let mut current = self.slots.load(Ordering::Relaxed);
         loop {
-            if current >= self.max_clients {
+            if current >= self.max_clients() {
                 return false;
             }
             match self.slots.compare_exchange_weak(
@@ -509,19 +663,29 @@ pub fn spawn_room(
     process_id: String,
     options: Value,
 ) -> RoomHandle {
-    let max_clients = room.max_clients();
+    let max_clients = Arc::new(AtomicUsize::new(room.max_clients()));
+    let auto_dispose = Arc::new(AtomicBool::new(true));
     let patch_ms = room.patch_rate_ms().max(1);
     let (tx, mut rx) = mpsc::unbounded_channel();
     let clients = Arc::new(AtomicUsize::new(0));
+    let clients_view = Arc::new(RwLock::new(Vec::new()));
     let slots = Arc::new(AtomicUsize::new(0));
     let closed = Arc::new(AtomicBool::new(false));
     let control = RoomControl::default();
     room.set_control(control.clone());
+    room.set_context(RoomContext {
+        room_id: room_id.clone(),
+        tx: tx.clone(),
+        clients: clients_view.clone(),
+        max_clients: max_clients.clone(),
+        auto_dispose: auto_dispose.clone(),
+    });
     let handle = RoomHandle {
         room_id: room_id.clone(),
         name,
         process_id,
-        max_clients,
+        max_clients: max_clients.clone(),
+        auto_dispose: auto_dispose.clone(),
         created_at: Instant::now(),
         tx,
         clients: clients.clone(),
@@ -544,6 +708,7 @@ pub fn spawn_room(
         // Use a room-lifetime monotonic ref sequence for every frame we send.
         let mut next_ref: u64 = 0;
         let mut last_snapshot: Option<agoraeus_schema::Snapshot> = None;
+        let mut after_patch: Vec<(MessageType, Option<Value>, Option<String>)> = Vec::new();
         let mut ticker = tokio::time::interval_at(
             Instant::now() + Duration::from_millis(patch_ms),
             Duration::from_millis(patch_ms),
@@ -555,7 +720,9 @@ pub fn spawn_room(
                     let Some(command) = command else { break };
                     match command {
                         RoomCommand::Join { session_id, token, options, auth, tx, reply } => {
-                            if connected.len() >= max_clients && !connected.contains_key(&session_id) {
+                            if connected.len() >= max_clients.load(Ordering::Acquire)
+                                && !connected.contains_key(&session_id)
+                            {
                                 let error = JoinError::room_full();
                                 let _ = tx.send(Outbound::Bytes(Arc::new(agoraeus_protocol::encode_error(error.code, &error.message))));
                                 let _ = tx.send(Outbound::Close { code: 4002, reason: error.message.clone() });
@@ -663,9 +830,11 @@ pub fn spawn_room(
                                     input_decoder: input_type
                                         .map(|schema| InputDecoder::new(schema, input_options)),
                                     input_buffer: InputBuffer::new(128),
+                                    pending: Vec::new(),
                                 },
                             );
                             clients.store(connected.values().filter(|record| record.disconnected_at.is_none()).count(), Ordering::Relaxed);
+                            sync_clients(&connected, &clients_view);
                             let _ = reply.send(Ok(()));
                         }
                         RoomCommand::Message { session_id, bytes } => {
@@ -688,8 +857,12 @@ pub fn spawn_room(
                                         record
                                             .client
                                             .send_raw(agoraeus_protocol::encode_state(&full));
+                                        for pending in record.pending.drain(..) {
+                                            record.client.send_shared(pending);
+                                        }
                                         last_snapshot = Some(snapshot);
                                     }
+                                    sync_clients(&connected, &clients_view);
                                 }
                                 Ok(ClientFrame::Ping) => {
                                     record.client.send_raw(vec![agoraeus_protocol::PING]);
@@ -699,21 +872,28 @@ pub fn spawn_room(
                                     record.client.close(agoraeus_protocol::close_code::CONSENTED, "");
                                     connected.remove(&session_id);
                                     clients.store(connected.len(), Ordering::Relaxed);
+                                    sync_clients(&connected, &clients_view);
                                     decrement_slot(&slots);
                                     room.on_leave(&client, true).await;
                                 }
                                 Ok(ClientFrame::RoomData { message_type, data }) => {
-                                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                                        || room.on_message(&record.client, &message_type, &data),
-                                    ));
+                                    let client = record.client.clone();
+                                    let result = std::panic::AssertUnwindSafe(
+                                        room.on_message(&client, &message_type, &data),
+                                    )
+                                    .catch_unwind()
+                                    .await;
                                     if let Err(payload) = result {
                                         room.on_uncaught_exception(panic_message(payload)).await;
                                     }
                                 }
                                 Ok(ClientFrame::RoomDataBytes { message_type, payload }) => {
-                                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                                        || room.on_message_bytes(&record.client, &message_type, &payload),
-                                    ));
+                                    let client = record.client.clone();
+                                    let result = std::panic::AssertUnwindSafe(
+                                        room.on_message_bytes(&client, &message_type, &payload),
+                                    )
+                                    .catch_unwind()
+                                    .await;
                                     if let Err(payload) = result {
                                         room.on_uncaught_exception(panic_message(payload)).await;
                                     }
@@ -781,9 +961,9 @@ pub fn spawn_room(
                                     }
                                 }
                                 Ok(ClientFrame::Request { request_id, message_type, data }) => {
-                                    let (status, payload) = match room
-                                        .on_request(&record.client, &message_type, &data)
-                                    {
+                                    let client = record.client.clone();
+                                    let outcome = room.on_request(&client, &message_type, &data).await;
+                                    let (status, payload) = match outcome {
                                         RequestOutcome::Ok(payload) => (
                                             agoraeus_protocol::response_status::OK,
                                             payload,
@@ -815,7 +995,7 @@ pub fn spawn_room(
                                             )
                                         }
                                     };
-                                    record.client.send_raw(agoraeus_protocol::encode_response(
+                                    client.send_raw(agoraeus_protocol::encode_response(
                                         request_id,
                                         status,
                                         payload.as_ref(),
@@ -831,6 +1011,7 @@ pub fn spawn_room(
                                     connected.remove(&session_id);
                                     decrement_slot(&slots);
                                     clients.store(connected.len(), Ordering::Relaxed);
+                                    sync_clients(&connected, &clients_view);
                                 }
                             }
                         }
@@ -863,6 +1044,7 @@ pub fn spawn_room(
                                 decrement_slot(&slots);
                             }
                             clients.store(connected.values().filter(|record| record.disconnected_at.is_none()).count(), Ordering::Relaxed);
+                            sync_clients(&connected, &clients_view);
                         }
                         RoomCommand::IsReconnectable { session_id, reply } => {
                             let reconnectable = connected
@@ -870,6 +1052,13 @@ pub fn spawn_room(
                                 .map(|record| record.reconnect_deadline.is_some())
                                 .unwrap_or(false);
                             let _ = reply.send(reconnectable);
+                        }
+                        RoomCommand::Broadcast { message_type, data, except, after_patch: later } => {
+                            if later {
+                                after_patch.push((message_type, data, except));
+                            } else {
+                                broadcast_to(&mut connected, &message_type, data.as_ref(), except.as_deref());
+                            }
                         }
                         RoomCommand::Shutdown => {
                             for record in connected.values() {
@@ -904,6 +1093,7 @@ pub fn spawn_room(
                                 .count(),
                             Ordering::Relaxed,
                         );
+                        sync_clients(&connected, &clients_view);
                     }
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         room.on_update((patch_ms as f32) / 1000.0);
@@ -933,6 +1123,9 @@ pub fn spawn_room(
                             }
                             last_snapshot = Some(snapshot);
                         }
+                    }
+                    for (message_type, data, except) in after_patch.drain(..) {
+                        broadcast_to(&mut connected, &message_type, data.as_ref(), except.as_deref());
                     }
                 }
             }

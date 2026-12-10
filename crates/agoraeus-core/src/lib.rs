@@ -23,5 +23,6 @@ pub use matchmaker::{MatchMakeError, MatchMaker, Reservation, RoomFactory, RoomL
 #[cfg(feature = "redis")]
 pub use redis::{RedisBackend, RedisError};
 pub use room::{
-    JoinError, RequestError, RequestOutcome, Room, RoomControl, RoomHandle, spawn_room,
+    ClientInfo, JoinError, RequestError, RequestOutcome, Room, RoomContext, RoomControl,
+    RoomHandle, spawn_room,
 };

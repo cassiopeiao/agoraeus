@@ -48,7 +48,8 @@ pub mod axum {
 /// Common traits and types for application code.
 pub mod prelude {
     pub use crate::core::{
-        Client, JoinError, MessageType, RequestError, RequestOutcome, Room, RoomControl, Value,
+        Client, ClientInfo, JoinError, MessageType, RequestError, RequestOutcome, Room,
+        RoomContext, RoomControl, Value,
     };
     pub use crate::schema::{Schema, SchemaType};
 

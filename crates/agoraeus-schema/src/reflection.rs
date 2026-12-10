@@ -16,6 +16,15 @@ pub fn build_handshake_for<T: Schema>() -> Vec<u8> {
 }
 
 fn discover(ty: SchemaType, seen: &mut HashSet<u32>, out: &mut Vec<SchemaType>) {
+    if seen.contains(&ty.id) {
+        return;
+    }
+
+    // Parent types must be registered before their children.
+    if let Some(parent) = ty.parent() {
+        discover(parent, seen, out);
+    }
+
     if !seen.insert(ty.id) {
         return;
     }

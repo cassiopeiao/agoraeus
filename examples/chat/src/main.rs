@@ -9,6 +9,20 @@ struct ChatMessage {
 }
 
 #[derive(Schema, Clone)]
+struct Person {
+    name: String,
+    ping: u32,
+}
+
+#[derive(Schema, Clone)]
+#[agoraeus(extends = Person)]
+struct Player {
+    #[agoraeus(parent)]
+    person: Person,
+    score: u32,
+}
+
+#[derive(Schema, Clone)]
 struct ChatMeta {
     title: String,
     count: u32,
@@ -35,6 +49,8 @@ struct ChatState {
     flags: SetSchema<String>,
     empty: ArraySchema<String>,
     plain: Vec<String>,
+    person: Person,
+    player: Player,
 }
 
 struct ChatRoom {
@@ -66,6 +82,17 @@ impl ChatRoom {
                 flags,
                 empty: ArraySchema::new(),
                 plain: vec!["x".into()],
+                person: Person {
+                    name: "spectator".into(),
+                    ping: 3,
+                },
+                player: Player {
+                    person: Person {
+                        name: "inherited".into(),
+                        ping: 8,
+                    },
+                    score: 42,
+                },
             },
         }
     }
@@ -105,7 +132,7 @@ impl Room for ChatRoom {
         self.push("server", format!("{} left", client.session_id));
     }
 
-    fn on_message(&mut self, client: &Client, message_type: &MessageType, data: &Value) {
+    async fn on_message(&mut self, client: &Client, message_type: &MessageType, data: &Value) {
         tracing::debug!(?message_type, ?data, "chat message");
         let MessageType::String(kind) = message_type else {
             return;
@@ -136,6 +163,7 @@ impl Room for ChatRoom {
             }
             "bump" => {
                 self.state.meta.count += 1;
+                self.state.player.score += 1;
                 self.state.scores.set("carol", 30);
                 self.state.flags.insert("go".into());
             }
@@ -204,7 +232,7 @@ impl Room for ChatRoom {
         );
     }
 
-    fn on_request(
+    async fn on_request(
         &mut self,
         client: &Client,
         message_type: &MessageType,
@@ -213,7 +241,7 @@ impl Room for ChatRoom {
         if message_type == &MessageType::String("echo".to_string()) {
             return RequestOutcome::Ok(Some(data.clone()));
         }
-        self.on_message(client, message_type, data);
+        self.on_message(client, message_type, data).await;
         RequestOutcome::Ok(None)
     }
 

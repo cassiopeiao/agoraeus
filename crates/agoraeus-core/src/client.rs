@@ -51,6 +51,12 @@ impl Client {
         let _ = self.tx.send(Outbound::Bytes(bytes));
     }
 
+    /// Send a Colyseus `ERROR` frame without closing the socket. Mirrors
+    /// `client.error()` in the TypeScript SDK.
+    pub fn error(&self, code: u32, message: &str) {
+        self.send_raw(agoraeus_protocol::encode_error(code, message));
+    }
+
     pub fn close(&self, code: u16, reason: impl Into<String>) {
         let _ = self.tx.send(Outbound::Close {
             code,

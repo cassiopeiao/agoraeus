@@ -10,6 +10,9 @@
 
 #![forbid(unsafe_code)]
 
+// So `#[derive(Schema)]` also works inside this crate's own tests.
+extern crate self as agoraeus_schema;
+
 pub mod collections;
 pub mod decode;
 mod encoder;
@@ -39,4 +42,51 @@ pub mod prelude {
         CollectionDef, FieldMeta, FieldType, FieldValue, Schema, SchemaType, StateValue,
     };
     pub use agoraeus_derive::Schema;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Schema, Clone, Debug)]
+    struct Person {
+        name: String,
+        ping: u32,
+    }
+
+    #[derive(Schema, Clone, Debug)]
+    #[agoraeus(extends = Person)]
+    struct Player {
+        #[agoraeus(parent)]
+        person: Person,
+        score: u32,
+    }
+
+    #[test]
+    fn inherited_schema_uses_parent_fields_and_reflection() {
+        let player = Player {
+            person: Person {
+                name: "ada".to_owned(),
+                ping: 12,
+            },
+            score: 99,
+        };
+
+        assert_eq!(Player::field_count(), 3);
+        assert_eq!(Player::field_meta(0).name, "name");
+        assert_eq!(Player::field_meta(1).name, "ping");
+        assert_eq!(Player::field_meta(2).name, "score");
+        assert_eq!(player.name, "ada");
+
+        let ty = SchemaType::of::<Player>();
+        assert_eq!(ty.parent().unwrap().name, "Person");
+        assert_eq!(ty.own_field_start(), 2);
+        assert_eq!(ty.own_field_count(), 1);
+
+        let bytes = encode_full(&player);
+        let value = decode_schema_message(ty, &bytes).unwrap();
+        assert_eq!(value["name"], "ada");
+        assert_eq!(value["ping"], 12);
+        assert_eq!(value["score"], 99);
+    }
 }

@@ -13,6 +13,10 @@ try {
   if (room.state.meta.title !== "agoraeus") throw new Error("meta.title mismatch");
   if (room.state.meta.ratio !== 1.5) throw new Error("meta.ratio mismatch");
   if (room.state.meta.small !== 2.5) throw new Error("meta.small mismatch");
+  if (room.state.person.name !== "spectator") throw new Error("person.name mismatch");
+  if (room.state.player.name !== "inherited") throw new Error("inherited player.name mismatch");
+  if (room.state.player.ping !== 8) throw new Error("inherited player.ping mismatch");
+  if (room.state.player.score !== 42) throw new Error("player.score mismatch");
   const response = await room.request("echo", { text: "request" });
   console.log("RESPONSE", JSON.stringify(response));
   console.log('FINAL', JSON.stringify(room.state.toJSON()));

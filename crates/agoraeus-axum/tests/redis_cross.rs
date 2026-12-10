@@ -42,7 +42,7 @@ impl Room for TestRoom {
         Ok(())
     }
 
-    fn on_message(&mut self, client: &Client, _message_type: &MessageType, data: &Value) {
+    async fn on_message(&mut self, client: &Client, _message_type: &MessageType, data: &Value) {
         if let Some(text) = data.get("text").and_then(Value::as_str) {
             self.state
                 .messages

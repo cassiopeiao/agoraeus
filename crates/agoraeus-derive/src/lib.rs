@@ -1,9 +1,10 @@
 //! Derive macros for `agoraeus_schema`.
 //!
 //! The `#[derive(Schema)]` macro generates the metadata and field accessors
-//! required by the `agoraeus-schema` encoder. Supported field attributes are
-//! `#[agoraeus(skip)]`, `#[agoraeus(type = "number")]` and
-//! `#[agoraeus(name = "...")]`.
+//! required by the `agoraeus-schema` encoder. Supported struct attributes are
+//! `#[agoraeus(name = "...")]` and `#[agoraeus(extends = Parent)]`. Supported
+//! field attributes are `#[agoraeus(skip)]`, `#[agoraeus(type = "number")]`,
+//! `#[agoraeus(name = "...")]` and `#[agoraeus(parent)]`.
 
 #![forbid(unsafe_code)]
 
@@ -17,6 +18,11 @@ pub fn derive_schema(input: TokenStream) -> TokenStream {
     expand(input).unwrap_or_else(|err| err.to_compile_error().into())
 }
 
+struct StructAttrs {
+    name: Option<String>,
+    extends: Option<syn::Path>,
+}
+
 fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     if !input.generics.params.is_empty() {
         return Err(syn::Error::new_spanned(
@@ -26,7 +32,9 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     }
 
     let ident = input.ident;
-    let schema_name = struct_name(&input.attrs).unwrap_or_else(|| ident.to_string());
+    let attrs = struct_attrs(&input.attrs)?;
+    let schema_name = attrs.name.unwrap_or_else(|| ident.to_string());
+    let parent_ty = attrs.extends;
 
     let fields = match input.data {
         Data::Struct(data) => match data.fields {
@@ -49,10 +57,12 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut meta_arms = Vec::new();
     let mut getter_arms = Vec::new();
     let mut index = 0usize;
+    let mut parent_field = None;
 
     for field in fields {
         let field_ident = field.ident.expect("named field");
         let mut skip = false;
+        let mut is_parent = false;
         let mut type_override: Option<String> = None;
 
         for attr in &field.attrs {
@@ -64,13 +74,38 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     skip = true;
                     return Ok(());
                 }
+                if meta.path.is_ident("parent") {
+                    is_parent = true;
+                    return Ok(());
+                }
                 if meta.path.is_ident("type") {
                     let value: LitStr = meta.value()?.parse()?;
                     type_override = Some(value.value());
                     return Ok(());
                 }
+                if meta.path.is_ident("name") {
+                    let _: LitStr = meta.value()?.parse()?;
+                    return Ok(());
+                }
                 Err(meta.error("unknown agoraeus field attribute"))
             })?;
+        }
+
+        if is_parent {
+            if skip {
+                return Err(syn::Error::new_spanned(
+                    field_ident,
+                    "an agoraeus parent field cannot also be skipped",
+                ));
+            }
+            if parent_field.is_some() {
+                return Err(syn::Error::new_spanned(
+                    field_ident,
+                    "only one agoraeus parent field is allowed",
+                ));
+            }
+            parent_field = Some(field_ident);
+            continue;
         }
 
         if skip {
@@ -105,7 +140,73 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         index += 1;
     }
 
+    if parent_ty.is_some() && parent_field.is_none() {
+        return Err(syn::Error::new_spanned(
+            ident,
+            "`#[agoraeus(extends = ...)]` requires one `#[agoraeus(parent)]` field",
+        ));
+    }
+    if parent_ty.is_none() && parent_field.is_some() {
+        return Err(syn::Error::new_spanned(
+            ident,
+            "`#[agoraeus(parent)]` requires `#[agoraeus(extends = ...)]` on the struct",
+        ));
+    }
+
     let field_count = index;
+    let inherited = if let Some(parent) = &parent_ty {
+        quote!(<#parent as ::agoraeus_schema::Schema>::field_count())
+    } else {
+        quote!(0usize)
+    };
+    let (count_expr, parent_type_impl, parent_meta, parent_get, deref_impl) = if let Some(parent) =
+        &parent_ty
+    {
+        let parent_field = parent_field.as_ref().expect("checked above");
+        (
+            quote!(#inherited + #field_count),
+            quote! {
+                fn parent_type() -> Option<::agoraeus_schema::SchemaType> {
+                    Some(::agoraeus_schema::SchemaType::of::<#parent>())
+                }
+            },
+            quote! {
+                let base = #inherited;
+                if index < base {
+                    return <#parent as ::agoraeus_schema::Schema>::field_meta(index);
+                }
+                let index = index - base;
+            },
+            quote! {
+                let base = #inherited;
+                if index < base {
+                    return <#parent as ::agoraeus_schema::Schema>::get_field(&self.#parent_field, index);
+                }
+                let index = index - base;
+            },
+            quote! {
+                impl ::std::ops::Deref for #ident {
+                    type Target = #parent;
+                    fn deref(&self) -> &Self::Target {
+                        &self.#parent_field
+                    }
+                }
+                impl ::std::ops::DerefMut for #ident {
+                    fn deref_mut(&mut self) -> &mut Self::Target {
+                        &mut self.#parent_field
+                    }
+                }
+            },
+        )
+    } else {
+        (
+            quote!(#field_count),
+            quote! {},
+            quote! {},
+            quote! {},
+            quote! {},
+        )
+    };
 
     let expanded = quote! {
         impl ::agoraeus_schema::Schema for #ident {
@@ -113,15 +214,18 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 #schema_name
             }
 
+            #parent_type_impl
+
             fn schema_type(&self) -> ::agoraeus_schema::SchemaType {
                 ::agoraeus_schema::SchemaType::of::<Self>()
             }
 
             fn field_count() -> usize {
-                #field_count
+                #count_expr
             }
 
             fn field_meta(index: usize) -> ::agoraeus_schema::FieldMeta {
+                #parent_meta
                 match index {
                     #(#meta_arms,)*
                     _ => panic!("field index out of range for {}", #schema_name),
@@ -129,6 +233,7 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
 
             fn get_field(&self, index: usize) -> ::agoraeus_schema::FieldValue<'_> {
+                #parent_get
                 match index {
                     #(#getter_arms,)*
                     _ => ::agoraeus_schema::FieldValue::Empty,
@@ -145,30 +250,37 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 ::agoraeus_schema::FieldValue::Ref(self)
             }
         }
+
+        #deref_impl
     };
 
     Ok(expanded.into())
 }
 
-fn struct_name(attrs: &[syn::Attribute]) -> Option<String> {
+fn struct_attrs(attrs: &[syn::Attribute]) -> syn::Result<StructAttrs> {
+    let mut out = StructAttrs {
+        name: None,
+        extends: None,
+    };
     for attr in attrs {
         if !attr.path().is_ident("agoraeus") {
             continue;
         }
-        let mut name = None;
-        let _ = attr.parse_nested_meta(|meta| {
+        attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("name") {
                 let value: LitStr = meta.value()?.parse()?;
-                name = Some(value.value());
+                out.name = Some(value.value());
                 return Ok(());
             }
-            Err(meta.error("unknown agoraeus attribute"))
-        });
-        if name.is_some() {
-            return name;
-        }
+            if meta.path.is_ident("extends") {
+                let value: syn::Path = meta.value()?.parse()?;
+                out.extends = Some(value);
+                return Ok(());
+            }
+            Err(meta.error("unknown agoraeus struct attribute"))
+        })?;
     }
-    None
+    Ok(out)
 }
 
 fn collection_kind(ty: &syn::Type) -> Option<&'static str> {

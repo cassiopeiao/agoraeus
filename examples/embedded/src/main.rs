@@ -27,7 +27,7 @@ impl Room for CounterRoom {
         &mut self.state
     }
 
-    fn on_message(&mut self, _client: &Client, message_type: &MessageType, _data: &Value) {
+    async fn on_message(&mut self, _client: &Client, message_type: &MessageType, _data: &Value) {
         if message_type == &MessageType::String("increment".into()) {
             self.state.value += 1;
         }

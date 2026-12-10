@@ -408,6 +408,7 @@ impl MatchMaker {
             .filter(|entry| {
                 entry.client_count() == 0
                     && entry.slot_count() == 0
+                    && entry.auto_dispose()
                     && entry.created_at.elapsed() >= Duration::from_secs(5)
             })
             .map(|entry| entry.room_id.clone())
@@ -615,7 +616,7 @@ impl MatchMaker {
             room_id: room.room_id.clone(),
             process_id: room.process_id.clone(),
             clients: room.slot_count(),
-            max_clients: Some(room.max_clients),
+            max_clients: Some(room.max_clients()),
             created_at,
             public_address: self.public_address(),
             locked: room.control().is_locked(),

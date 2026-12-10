@@ -265,10 +265,10 @@ impl<'a> Encoder<'a> {
             self.out.push(len as u8);
         } else if len < 0x10000 {
             self.out.push(0xda);
-            self.out.extend_from_slice(&(len as u16).to_be_bytes());
+            self.out.extend_from_slice(&(len as u16).to_le_bytes());
         } else {
             self.out.push(0xdb);
-            self.out.extend_from_slice(&(len as u32).to_be_bytes());
+            self.out.extend_from_slice(&(len as u32).to_le_bytes());
         }
         self.out.extend_from_slice(value.as_bytes());
     }
@@ -290,11 +290,19 @@ pub fn encode_reflection(types: &[crate::meta::SchemaType], root_id: u32) -> Vec
     let type_object_ids: Vec<u64> = (0..count).map(|i| 2 + i as u64).collect();
     let fields_array_ids: Vec<u64> = (0..count).map(|i| 2 + count as u64 + i as u64).collect();
 
+    let mut own_counts = Vec::with_capacity(count);
+    let mut own_starts = Vec::with_capacity(count);
+    for ty in types {
+        let start = ty.own_field_start();
+        own_starts.push(start);
+        own_counts.push((ty.field_count)() - start);
+    }
+
     let mut next_field_object = 2 + (count as u64 * 2);
     let mut field_object_ids: Vec<Vec<u64>> = Vec::with_capacity(count);
-    for ty in types {
+    for own_count in &own_counts {
         let mut ids = Vec::new();
-        for _ in 0..(ty.field_count)() {
+        for _ in 0..*own_count {
             ids.push(next_field_object);
             next_field_object += 1;
         }
@@ -326,13 +334,18 @@ pub fn encode_reflection(types: &[crate::meta::SchemaType], root_id: u32) -> Vec
         encoder.out.push(OPERATION_ADD);
         encoder.write_number(ty.id as f64);
 
+        if let Some(parent) = ty.parent() {
+            encoder.out.push(OPERATION_ADD | 1);
+            encoder.write_number(parent.id as f64);
+        }
+
         encoder.out.push(OPERATION_ADD | 2);
         encoder.write_number(fields_array_ids[index] as f64);
     }
 
     // fields arrays + ReflectionField objects
-    for (index, ty) in types.iter().enumerate() {
-        let field_count = (ty.field_count)();
+    for (index, _ty) in types.iter().enumerate() {
+        let field_count = own_counts[index];
         if field_count == 0 {
             continue;
         }
@@ -340,8 +353,7 @@ pub fn encode_reflection(types: &[crate::meta::SchemaType], root_id: u32) -> Vec
         encoder.out.push(SWITCH_TO_STRUCTURE);
         encoder.write_number(fields_array_ids[index] as f64);
 
-        for (field_index, object_id) in field_object_ids[index].iter().enumerate().take(field_count)
-        {
+        for (field_index, object_id) in field_object_ids[index].iter().enumerate() {
             encoder.out.push(OPERATION_ADD);
             encoder.write_number(field_index as f64);
             encoder.write_number(*object_id as f64);
@@ -349,10 +361,9 @@ pub fn encode_reflection(types: &[crate::meta::SchemaType], root_id: u32) -> Vec
     }
 
     for (index, ty) in types.iter().enumerate() {
-        let field_count = (ty.field_count)();
-        for (field_index, object_id) in field_object_ids[index].iter().enumerate().take(field_count)
-        {
-            let meta = (ty.field_meta)(field_index);
+        let start = own_starts[index];
+        for (own_index, object_id) in field_object_ids[index].iter().enumerate() {
+            let meta = (ty.field_meta)(start + own_index);
             encoder.out.push(SWITCH_TO_STRUCTURE);
             encoder.write_number(*object_id as f64);
 

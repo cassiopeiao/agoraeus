@@ -91,10 +91,14 @@ impl FieldType {
 #[derive(Clone, Copy, Debug)]
 pub struct SchemaType {
     pub id: u32,
+    /// `NO_PARENT` for a root schema; otherwise the registered parent type id.
+    pub parent_id: u32,
     pub name: &'static str,
     pub field_count: fn() -> usize,
     pub field_meta: fn(usize) -> FieldMeta,
 }
+
+pub const NO_PARENT: u32 = u32::MAX;
 
 impl SchemaType {
     pub fn of<T: Schema>() -> Self {
@@ -103,6 +107,25 @@ impl SchemaType {
 
     pub fn by_id(id: u32) -> Option<Self> {
         registry::lookup(id)
+    }
+
+    pub fn parent(self) -> Option<Self> {
+        if self.parent_id == NO_PARENT {
+            None
+        } else {
+            registry::lookup(self.parent_id)
+        }
+    }
+
+    /// Number of fields this class adds on top of its parent.
+    pub fn own_field_count(self) -> usize {
+        let inherited = self.parent().map(|p| (p.field_count)()).unwrap_or(0);
+        (self.field_count)() - inherited
+    }
+
+    /// First field index belonging to this class.
+    pub fn own_field_start(self) -> usize {
+        self.parent().map(|p| (p.field_count)()).unwrap_or(0)
     }
 
     pub fn field_metas(self) -> Vec<FieldMeta> {
@@ -158,6 +181,14 @@ pub trait Schema: Send + Sync + 'static {
         Self: Sized;
 
     fn schema_type(&self) -> SchemaType;
+
+    /// Parent schema for inheritance. Derived classes override this.
+    fn parent_type() -> Option<SchemaType>
+    where
+        Self: Sized,
+    {
+        None
+    }
 
     fn type_id(&self) -> u32 {
         self.schema_type().id
@@ -222,14 +253,26 @@ mod registry {
 
     pub fn register<T: Schema>() -> SchemaType {
         let type_id = TypeId::of::<T>();
+        {
+            let guard = registry().lock().expect("schema registry poisoned");
+            if let Some(id) = guard.ids.get(&type_id) {
+                return guard.types[*id as usize];
+            }
+        }
+
+        // Register the parent first. `parent_type()` may call `SchemaType::of`
+        // for the parent, so it must not run while the registry mutex is held.
+        let parent = T::parent_type();
         let mut guard = registry().lock().expect("schema registry poisoned");
         if let Some(id) = guard.ids.get(&type_id) {
             return guard.types[*id as usize];
         }
 
         let id = guard.types.len() as u32;
+        let parent_id = parent.map(|p| p.id).unwrap_or(NO_PARENT);
         let ty = SchemaType {
             id,
+            parent_id,
             name: T::schema_name(),
             field_count: T::field_count,
             field_meta: T::field_meta,

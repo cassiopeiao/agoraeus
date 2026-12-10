@@ -18,7 +18,7 @@ async-trait.workspace = true
 agoraeus-schema.workspace = true
 agoraeus-protocol.workspace = true
 dashmap.workspace = true
-futures-util = { workspace = true, optional = true }
+futures-util = { workspace = true }
 redis = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
 serde.workspace = true
@@ -29,4 +29,4 @@ uuid.workspace = true
 
 [features]
 default = []
-redis = ["dep:redis", "dep:futures-util", "dep:thiserror"]
+redis = ["dep:redis", "dep:thiserror"]
