@@ -104,6 +104,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "agoraeus-funkin-example"
+version = "0.1.0"
+dependencies = [
+ "agoraeus",
+ "agoraeus-schema",
+ "async-trait",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "agoraeus-protocol"
 version = "0.1.0"
 dependencies = [

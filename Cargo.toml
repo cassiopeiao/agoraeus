@@ -10,6 +10,7 @@ members = [
     "crates/agoraeus",
     "examples/chat",
     "examples/embedded",
+    "examples/funkin",
 ]
 
 [workspace.package]
@@ -26,6 +27,7 @@ agoraeus-protocol = { version = "0.1.0", path = "crates/agoraeus-protocol" }
 agoraeus-core = { version = "0.1.0", path = "crates/agoraeus-core" }
 agoraeus-axum = { version = "0.1.0", path = "crates/agoraeus-axum" }
 agoraeus-client = { version = "0.1.0", path = "crates/agoraeus-client" }
+agoraeus = { version = "0.1.0", path = "crates/agoraeus" }
 
 async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["ws", "macros"] }

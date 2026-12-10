@@ -64,6 +64,7 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let mut skip = false;
         let mut is_parent = false;
         let mut type_override: Option<String> = None;
+        let mut field_name_override: Option<String> = None;
 
         for attr in &field.attrs {
             if !attr.path().is_ident("agoraeus") {
@@ -84,7 +85,8 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     return Ok(());
                 }
                 if meta.path.is_ident("name") {
-                    let _: LitStr = meta.value()?.parse()?;
+                    let value: LitStr = meta.value()?.parse()?;
+                    field_name_override = Some(value.value());
                     return Ok(());
                 }
                 Err(meta.error("unknown agoraeus field attribute"))
@@ -129,7 +131,7 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             quote!(<#ty as ::agoraeus_schema::StateValue>::value_type().as_field_type())
         };
 
-        let field_name = field_ident.to_string();
+        let field_name = field_name_override.unwrap_or_else(|| field_ident.to_string());
         meta_arms.push(quote! {
             #index => ::agoraeus_schema::FieldMeta::new(#field_name, #field_type)
         });

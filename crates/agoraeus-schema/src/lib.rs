@@ -71,6 +71,23 @@ mod tests {
         members: SchemaMap<Person>,
     }
 
+    #[derive(Schema, Clone, Debug)]
+    struct Renamed {
+        #[agoraeus(name = "wireName")]
+        rust_name: String,
+    }
+
+    #[test]
+    fn field_name_override_is_used_on_the_wire() {
+        assert_eq!(Renamed::field_meta(0).name, "wireName");
+        let renamed = Renamed {
+            rust_name: "value".to_owned(),
+        };
+        let bytes = encode_full(&renamed);
+        let value = decode_schema_message(SchemaType::of::<Renamed>(), &bytes).unwrap();
+        assert_eq!(value["wireName"], "value");
+    }
+
     #[test]
     fn inherited_schema_uses_parent_fields_and_reflection() {
         let player = Player {

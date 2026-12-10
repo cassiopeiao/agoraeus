@@ -34,6 +34,7 @@ layer share only concurrent maps and atomic counters.
 | `agoraeus` | Facade crate; re-exports the stack and gates the HTTP transport |
 | `examples/chat` | Small chat room used by the JS compatibility tests |
 | `examples/embedded` | Mounts the game router inside an existing axum application |
+| `examples/funkin` | Funkin-Online-Server lobby/game room port (no HTTP or database layer) |
 
 ## Facade crate
 
@@ -376,6 +377,19 @@ the Colyseus error code (for example `522` for an expired listing).
 
 Call `server.shutdown().await` before process exit to close local rooms and remove this process's
 `roomcaches` / `roomcount` entries.
+
+## Funkin lobby example
+
+`examples/funkin` ports the room and schema layer of Funkin-Online-Server to
+agoraeus. It keeps the original message names and wire field names, while
+leaving Express, Prisma/MongoDB, JWT, Discord and the HTTP API behind. See
+[`examples/funkin/README.md`](examples/funkin/README.md).
+
+```bash
+cargo run -p agoraeus-funkin-example
+# in another terminal, with the example on :2570
+cd test-js && node funkin.mjs
+```
 
 ## Compatibility tests
 
