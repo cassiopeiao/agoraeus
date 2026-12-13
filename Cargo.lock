@@ -124,11 +124,7 @@ dependencies = [
  "axum-server",
  "bytes",
  "futures-util",
- "h3",
  "h3-axum",
- "h3-datagram",
- "h3-quinn",
- "h3-webtransport",
  "quinn",
  "rcgen",
  "rustls",
@@ -793,8 +789,10 @@ dependencies = [
  "bytes",
  "futures-util",
  "h3",
+ "h3-forked",
  "h3-quinn",
- "h3-webtransport",
+ "h3-quinn-forked",
+ "h3-webtransport-forked",
  "http",
  "http-body",
  "http-body-util",
@@ -803,14 +801,27 @@ dependencies = [
 ]
 
 [[package]]
-name = "h3-datagram"
-version = "0.0.2"
+name = "h3-datagram-forked"
+version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d2c9f77921668673721ae40f17c729fc48b9e38a663858097cea547484fdf0f"
+checksum = "3238672fead1848b8d1fa2721ccfb3baee6f9b7532f6b53a1f2523b8f3616b07"
 dependencies = [
  "bytes",
- "h3",
+ "h3-forked",
+]
+
+[[package]]
+name = "h3-forked"
+version = "0.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a083769cde6858537b420991e36e760e8bf68dda3c02f03de29e8a6b7e656a3f"
+dependencies = [
+ "bytes",
+ "fastrand",
+ "futures-util",
+ "http",
  "pin-project-lite",
+ "tokio",
 ]
 
 [[package]]
@@ -822,22 +833,34 @@ dependencies = [
  "bytes",
  "futures",
  "h3",
- "h3-datagram",
  "quinn",
  "tokio",
  "tokio-util",
 ]
 
 [[package]]
-name = "h3-webtransport"
-version = "0.1.2"
+name = "h3-quinn-forked"
+version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d91a50fd582a5d67b1f756fba3cd9c66367ff4f23e1017c882f664d63b350a7"
+checksum = "7f4856e06fa59c4a1d7fc743c3718796ab9b7e3c5f36a69094ab8602bf392422"
 dependencies = [
  "bytes",
  "futures-util",
- "h3",
- "h3-datagram",
+ "h3-datagram-forked",
+ "h3-forked",
+ "quinn",
+]
+
+[[package]]
+name = "h3-webtransport-forked"
+version = "0.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c1cec702de921bd68c6049107f4883431163a1fa3a1b9bb10343722a41bbab3"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "h3-datagram-forked",
+ "h3-forked",
  "http",
  "pin-project-lite",
  "tokio",

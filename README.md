@@ -96,6 +96,21 @@ For the HTTPS matchmake request itself, a client that does not trust the local
 certificate must use its own TLS agent; browser same-origin requests work when
 the page is served over the same certificate.
 
+Use a real certificate chain when the HTTPS endpoint has a trusted hostname:
+
+```rust,no_run
+use agoraeus::h3::H3Server;
+
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
+let server = H3Server::from_pem_file("fullchain.pem", "privkey.pem")?;
+server.listen("0.0.0.0:2568".parse()?).await?;
+# Ok(())
+# }
+```
+
+`listen_with_shutdown(addr, future)` stops both the HTTPS and HTTP/3 listeners
+when the future completes.
+
 ## Quick start
 
 Lifecycle hooks are plain `async fn` methods.

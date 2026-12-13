@@ -23,11 +23,7 @@ futures-util.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-h3-axum = { version = "0.4", features = ["webtransport"] }
-h3 = "=0.0.8"
-h3-quinn = "=0.0.10"
-h3-webtransport = "=0.1.2"
-h3-datagram = "=0.0.2"
+h3-axum = { version = "0.4", features = ["forked", "forked-webtransport"] }
 quinn = "0.11"
 bytes = "1"
 rcgen = "0.13"
