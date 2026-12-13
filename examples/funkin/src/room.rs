@@ -31,6 +31,8 @@ pub struct GameRoom {
     chart_hash: String,
     max_clients: usize,
     last_ping: Instant,
+    pending_check_chart: HashMap<u64, String>,
+    next_check_chart_id: u64,
 }
 
 impl GameRoom {
@@ -42,6 +44,8 @@ impl GameRoom {
             chart_hash: String::new(),
             max_clients: MAX_CLIENTS,
             last_ping: Instant::now(),
+            pending_check_chart: HashMap::new(),
+            next_check_chart_id: 1000,
         }
     }
 
@@ -130,6 +134,14 @@ impl GameRoom {
 
     fn start_song(&mut self) {
         if !self.all_players_ready() {
+            return;
+        }
+        let max_per_side = self.max_clients / 2;
+        let mut side_counts = [0usize; 2];
+        for (_, player) in self.state.players.iter() {
+            side_counts[usize::from(player.bf_side)] += 1;
+        }
+        if side_counts.iter().any(|count| *count > max_per_side) {
             return;
         }
         let sessions: Vec<String> = self
@@ -393,6 +405,15 @@ impl Room for GameRoom {
 
         self.broadcast_log(format!("{name} has joined the room!"));
         self.context().send_to(client, "checkChart", None, true);
+
+        // The original sends `checkChart` once after the join patch and again
+        // one second later, so a client that installs its room handlers after
+        // the first message does not miss the chart check.
+        let timer_id = self.next_check_chart_id;
+        self.next_check_chart_id += 1;
+        self.pending_check_chart
+            .insert(timer_id, client.session_id.clone());
+        self.context().set_timeout(Duration::from_secs(1), timer_id);
         Ok(())
     }
 
@@ -426,6 +447,11 @@ impl Room for GameRoom {
     }
 
     async fn on_timer(&mut self, id: u64) {
+        if let Some(session) = self.pending_check_chart.remove(&id) {
+            self.context()
+                .send_to_session(session, "checkChart", None, true);
+            return;
+        }
         if id != 1 {
             return;
         }
@@ -467,10 +493,6 @@ impl Room for GameRoom {
                 ));
             }
             "startGame" => {
-                if !self.is_host(client) {
-                    self.send_alert(client, "Only the host can start the game.");
-                    return;
-                }
                 let Some(player) = self.state.players.get_mut(&session) else {
                     return;
                 };
@@ -479,8 +501,6 @@ impl Room for GameRoom {
                 }
                 if self.all_players_ready() {
                     self.start_song();
-                } else {
-                    self.send_alert(client, "All players must be ready first.");
                 }
             }
             "addScore" => {

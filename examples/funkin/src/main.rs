@@ -20,7 +20,7 @@ async fn main() {
         .init();
 
     let server = Server::new();
-    server.define("game", || Box::new(GameRoom::new()));
+    server.define("room", || Box::new(GameRoom::new()));
     let port = std::env::var("PORT").unwrap_or_else(|_| "2570".into());
     if let Err(error) = server.listen(format!("0.0.0.0:{port}")).await {
         eprintln!("server error: {error}");
