@@ -391,6 +391,12 @@ pub fn read_string(bytes: &[u8], offset: usize) -> Result<(String, usize), Strin
     Ok((value, cursor + len))
 }
 
+/// Writes a schema `number` length prefix (little-endian), as used by
+/// WebTransport frame reassembly.
+pub fn write_len(out: &mut Vec<u8>, value: u64) {
+    write_uint(out, value);
+}
+
 pub fn write_string(out: &mut Vec<u8>, value: &str) {
     let len = value.len();
     if len < 0x20 {

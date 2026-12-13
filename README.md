@@ -31,6 +31,7 @@ layer share only concurrent maps and atomic counters.
 | `agoraeus-core` | `Room` trait, per-room actor, seat reservations, matchmaking |
 | `agoraeus-axum` | axum HTTP + WebSocket transport and `Server` |
 | `agoraeus-client` | Native Rust client |
+| `agoraeus-h3-axum` | HTTPS + WebTransport transport (H3) |
 | `agoraeus` | Re-exports the runtime, schema, protocol and client crates |
 | `examples/chat` | Small chat room used by the JS compatibility tests |
 | `examples/embedded` | Mounts the game router inside an existing axum application |
@@ -64,6 +65,36 @@ Enable Redis matchmaking with:
 ```toml
 agoraeus = { version = "0.1.1", features = ["axum", "redis"] }
 ```
+
+Enable HTTP/3 and WebTransport with:
+
+```toml
+agoraeus = { version = "0.1.1", features = ["h3"] }
+```
+
+## HTTP/3 and WebTransport
+
+`agoraeus-h3-axum` serves the matchmaking API over HTTPS and room traffic over
+WebTransport on one QUIC socket, using the official `h3-axum` crate. The
+`H3Server` API mirrors `Server`:
+
+```rust,no_run
+use agoraeus::h3::H3Server;
+
+# async fn run(chat: impl agoraeus::core::RoomFactory + 'static) -> Result<(), Box<dyn std::error::Error>> {
+let server = H3Server::new()?;
+server.define("chat", chat);
+server.listen("0.0.0.0:2568".parse()?).await?;
+# Ok(())
+# }
+```
+
+The generated certificate is a short-lived local leaf certificate. Its
+fingerprint is returned in the seat reservation so browsers and the official
+`@colyseus/sdk` H3 transport can pin it with `serverCertificateHashes`.
+For the HTTPS matchmake request itself, a client that does not trust the local
+certificate must use its own TLS agent; browser same-origin requests work when
+the page is served over the same certificate.
 
 ## Quick start
 
@@ -398,7 +429,9 @@ npm test            # local official-SDK compatibility suite
 
 # With two chat processes (2567/2568) and Redis running:
 CROSS=1 npm test    # adds cross-process join/reconnect
-```
+
+# With the H3 example on 2568 (self-signed HTTPS):
+NODE_TLS_REJECT_UNAUTHORIZED=0 npm run test:h3
 ```
 
 The upstream Colyseus TypeScript suite boots the TypeScript server itself; these compatibility

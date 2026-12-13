@@ -18,6 +18,7 @@ all-features = true
 default = ["axum"]
 axum = ["dep:agoraeus-axum"]
 redis = ["agoraeus-core/redis", "agoraeus-axum?/redis"]
+h3 = ["axum", "dep:agoraeus-h3-axum"]
 
 [dependencies]
 agoraeus-core.workspace = true
@@ -25,3 +26,4 @@ agoraeus-schema.workspace = true
 agoraeus-protocol.workspace = true
 agoraeus-client.workspace = true
 agoraeus-axum = { workspace = true, optional = true }
+agoraeus-h3-axum = { workspace = true, optional = true }

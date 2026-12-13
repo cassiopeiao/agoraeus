@@ -92,6 +92,8 @@ pub struct Reservation {
     pub reconnection_token: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_address: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -379,6 +381,7 @@ impl MatchMaker {
                 session_id: seat.session_id.clone(),
                 reconnection_token: seat.token.clone(),
                 public_address: self.public_address(),
+                fingerprint: None,
             });
         }
         #[cfg(feature = "redis")]
@@ -391,6 +394,7 @@ impl MatchMaker {
                     session_id,
                     reconnection_token: token.to_string(),
                     public_address: listing.public_address,
+                    fingerprint: None,
                 });
             }
         }
@@ -686,6 +690,7 @@ impl MatchMaker {
             session_id,
             reconnection_token: token,
             public_address: self.public_address(),
+            fingerprint: None,
         })
     }
 
@@ -859,6 +864,7 @@ impl MatchMaker {
             session_id,
             reconnection_token: token,
             public_address: listing.public_address.clone(),
+            fingerprint: None,
         })
     }
 

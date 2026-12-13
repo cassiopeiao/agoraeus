@@ -29,12 +29,14 @@ use tower_http::cors::CorsLayer;
 #[derive(Clone)]
 struct AppState {
     matchmaker: Arc<MatchMaker>,
+    fingerprint: Option<Vec<u8>>,
 }
 
 /// A Colyseus-compatible server built on axum.
 #[derive(Clone)]
 pub struct Server {
     matchmaker: Arc<MatchMaker>,
+    fingerprint: Option<Vec<u8>>,
 }
 
 impl Default for Server {
@@ -47,7 +49,15 @@ impl Server {
     pub fn new() -> Self {
         Self {
             matchmaker: Arc::new(MatchMaker::new(uuid_like())),
+            fingerprint: None,
         }
+    }
+
+    /// Attach the certificate fingerprint advertised to h3/WebTransport
+    /// clients by the matchmaking response.
+    pub fn with_fingerprint(mut self, fingerprint: Vec<u8>) -> Self {
+        self.fingerprint = Some(fingerprint);
+        self
     }
 
     pub fn matchmaker(&self) -> &Arc<MatchMaker> {
@@ -67,7 +77,10 @@ impl Server {
             public_address,
         ));
         matchmaker.start_redis();
-        Ok(Self { matchmaker })
+        Ok(Self {
+            matchmaker,
+            fingerprint: None,
+        })
     }
 
     pub fn define<F>(&self, name: impl Into<String>, factory: F) -> &Self
@@ -90,6 +103,7 @@ impl Server {
     {
         let state = AppState {
             matchmaker: self.matchmaker.clone(),
+            fingerprint: self.fingerprint.clone(),
         };
 
         Router::<S>::new()
@@ -243,7 +257,10 @@ async fn matchmake(
     };
 
     match result {
-        Ok(reservation) => (StatusCode::OK, Json(json!(reservation))).into_response(),
+        Ok(mut reservation) => {
+            reservation.fingerprint = state.fingerprint.clone();
+            (StatusCode::OK, Json(json!(reservation))).into_response()
+        }
         Err(error) => {
             let status = StatusCode::from_u16(error.code as u16)
                 .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);

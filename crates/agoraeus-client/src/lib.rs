@@ -45,6 +45,8 @@ pub struct SeatReservation {
     pub reconnection_token: String,
     #[serde(default)]
     pub public_address: Option<String>,
+    #[serde(default)]
+    pub fingerprint: Option<Vec<u8>>,
 }
 
 #[derive(Debug)]

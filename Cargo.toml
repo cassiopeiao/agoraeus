@@ -6,6 +6,7 @@ members = [
     "crates/agoraeus-protocol",
     "crates/agoraeus-core",
     "crates/agoraeus-axum",
+    "crates/agoraeus-h3-axum",
     "crates/agoraeus-client",
     "crates/agoraeus",
     "examples/chat",
@@ -25,10 +26,12 @@ agoraeus-derive = { version = "0.1.1", path = "crates/agoraeus-derive" }
 agoraeus-protocol = { version = "0.1.1", path = "crates/agoraeus-protocol" }
 agoraeus-core = { version = "0.1.1", path = "crates/agoraeus-core" }
 agoraeus-axum = { version = "0.1.1", path = "crates/agoraeus-axum" }
+agoraeus-h3-axum = { version = "0.1.1", path = "crates/agoraeus-h3-axum" }
 agoraeus-client = { version = "0.1.1", path = "crates/agoraeus-client" }
 agoraeus = { version = "0.1.1", path = "crates/agoraeus" }
 
 axum = { version = "0.8.9", features = ["ws", "macros"] }
+axum-server = { version = "0.7.2", features = ["tls-rustls"] }
 dashmap = "6.2.1"
 futures-util = "0.3.31"
 proc-macro2 = "1.0.103"

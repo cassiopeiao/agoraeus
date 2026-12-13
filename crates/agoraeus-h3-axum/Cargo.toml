@@ -1,0 +1,41 @@
+[package]
+name = "agoraeus-h3-axum"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/agoraeus-h3-axum"
+description = "HTTP/3 and WebTransport transport for agoraeus, compatible with the official Colyseus h3 client."
+keywords = ["colyseus", "webtransport", "http3", "game-server"]
+categories = ["game-development", "network-programming", "web-programming"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+agoraeus-core.workspace = true
+agoraeus-axum.workspace = true
+agoraeus-protocol.workspace = true
+axum.workspace = true
+axum-server.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+h3-axum = { version = "0.4", features = ["webtransport"] }
+h3 = "=0.0.8"
+h3-quinn = "=0.0.10"
+h3-webtransport = "=0.1.2"
+h3-datagram = "=0.0.2"
+quinn = "0.11"
+bytes = "1"
+rcgen = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
+sha2 = "0.10"
+time = "0.3"
+
+[dev-dependencies]
+agoraeus-schema.workspace = true
+serde_json.workspace = true
