@@ -853,7 +853,7 @@ impl Room for GameRoom {
                     profile.ping_ms = profile.last_ping_sent.elapsed().as_secs_f64() * 1000.0;
                     let ping = profile.ping_ms;
                     if let Some(player) = self.state.players.get_mut(&session) {
-                        player.person.ping = ping;
+                        player.person.ping = ping.trunc();
                     }
                 }
             }

@@ -20,6 +20,12 @@ edition = "2024"
 license = "MIT"
 rust-version = "1.85"
 
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+
+
 [workspace.dependencies]
 agoraeus-schema = { version = "0.1.1", path = "crates/agoraeus-schema" }
 agoraeus-derive = { version = "0.1.1", path = "crates/agoraeus-derive" }
