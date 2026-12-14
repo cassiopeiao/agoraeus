@@ -468,9 +468,14 @@ impl Room for GameRoom {
     }
 
     #[allow(clippy::collapsible_if)]
-    async fn on_message(&mut self, client: &Client, message_type: &MessageType, data: &Value) {
+    fn on_message_sync(
+        &mut self,
+        client: &Client,
+        message_type: &MessageType,
+        data: &Value,
+    ) -> bool {
         let MessageType::String(command) = message_type else {
-            return;
+            return true;
         };
         let session = client.session_id.clone();
 
@@ -496,7 +501,7 @@ impl Room for GameRoom {
             }
             "startGame" => {
                 let Some(player) = self.state.players.get_mut(&session) else {
-                    return;
+                    return true;
                 };
                 if player.person.has_song {
                     player.is_ready = !player.is_ready;
@@ -523,10 +528,10 @@ impl Room for GameRoom {
             }
             "addHitJudge" => {
                 let Some(judge) = data.as_str() else {
-                    return;
+                    return true;
                 };
                 if !self.state.is_started {
-                    return;
+                    return true;
                 }
                 if let Some(player) = self.state.players.get_mut(&session) {
                     match judge {
@@ -541,13 +546,13 @@ impl Room for GameRoom {
             "setSong" => {
                 if !self.is_host(client) && !self.state.all_players_choose {
                     self.send_alert(client, "You don't have permission to change the song.");
-                    return;
+                    return true;
                 }
                 let Some(values) = data.as_array() else {
-                    return;
+                    return true;
                 };
                 if values.len() < 7 {
-                    return;
+                    return true;
                 }
                 self.state.folder = value_string(&values[0]);
                 self.state.song = value_string(&values[1]);
@@ -581,13 +586,13 @@ impl Room for GameRoom {
             "setStage" => {
                 if !self.is_host(client) && !self.state.all_players_choose {
                     self.send_alert(client, "You don't have permission to change the stage.");
-                    return;
+                    return true;
                 }
                 let Some(values) = data.as_array() else {
-                    return;
+                    return true;
                 };
                 if values.len() < 3 {
-                    return;
+                    return true;
                 }
                 self.state.stage_name = value_string(&values[0]);
                 self.state.stage_mod = value_string(&values[1]);
@@ -620,7 +625,7 @@ impl Room for GameRoom {
             }
             "strumPlay" | "charPlay" => {
                 if !self.state.players.get(&session).is_some() {
-                    return;
+                    return true;
                 }
                 self.context().broadcast_except(
                     session.clone(),
@@ -630,7 +635,7 @@ impl Room for GameRoom {
             }
             "noteHit" | "noteMiss" => {
                 if !self.state.players.get(&session).is_some() {
-                    return;
+                    return true;
                 }
                 let bf_side = self
                     .state
@@ -660,10 +665,10 @@ impl Room for GameRoom {
             }
             "playerReady" => {
                 let Some(player) = self.state.players.get_mut(&session) else {
-                    return;
+                    return true;
                 };
                 if player.person.has_loaded {
-                    return;
+                    return true;
                 }
                 player.person.has_loaded = true;
                 let name = player.person.name.clone();
@@ -683,10 +688,10 @@ impl Room for GameRoom {
             }
             "setGameplaySetting" => {
                 let Some(values) = data.as_array() else {
-                    return;
+                    return true;
                 };
                 if values.len() < 2 {
-                    return;
+                    return true;
                 }
                 let key = value_string(&values[0]);
                 let value = value_to_string(&values[1]);
@@ -699,7 +704,7 @@ impl Room for GameRoom {
             }
             "setSkin" => {
                 if self.state.disable_skins {
-                    return;
+                    return true;
                 }
                 if let Some(values) = data.as_array() {
                     let skin = values.first().and_then(Value::as_array).map(|values| {
@@ -720,10 +725,10 @@ impl Room for GameRoom {
             }
             "updateNoteSkinData" => {
                 let Some(values) = data.as_array() else {
-                    return;
+                    return true;
                 };
                 if values.len() < 3 {
-                    return;
+                    return true;
                 }
                 if let Some(player) = self.state.players.get_mut(&session) {
                     player.note_skin = values[0].as_str().map(str::to_string);
@@ -733,10 +738,10 @@ impl Room for GameRoom {
             }
             "status" => {
                 let Some(status) = data.as_str() else {
-                    return;
+                    return true;
                 };
                 if status.chars().count() >= 30 {
-                    return;
+                    return true;
                 }
                 if let Some(player) = self.state.players.get_mut(&session) {
                     player.person.status = status.to_string();
@@ -825,7 +830,7 @@ impl Room for GameRoom {
             "toggleSkins" => {
                 if !self.is_host(client) {
                     self.send_alert(client, "Only the host can change this.");
-                    return;
+                    return true;
                 }
                 self.state.disable_skins = !self.state.disable_skins;
                 if self.state.disable_skins {
@@ -866,10 +871,10 @@ impl Room for GameRoom {
             }
             "chat" => {
                 let Some(text) = data.as_str() else {
-                    return;
+                    return true;
                 };
                 if text.chars().count() >= 300 {
-                    return;
+                    return true;
                 }
                 let name = self.player_name(&session);
                 let hue = self
@@ -885,10 +890,10 @@ impl Room for GameRoom {
             "resize_lobby" => {
                 if !self.is_host(client) {
                     self.send_alert(client, "Only the host can resize the lobby.");
-                    return;
+                    return true;
                 }
                 let Some(size) = data.as_i64() else {
-                    return;
+                    return true;
                 };
                 self.max_clients = (size.clamp(1, MAX_CLIENTS as i64)) as usize;
                 self.context().set_max_clients(self.max_clients);
@@ -907,23 +912,23 @@ impl Room for GameRoom {
             }
             "customTo" => {
                 let Some(values) = data.as_array() else {
-                    return;
+                    return true;
                 };
                 if values.len() < 2 {
-                    return;
+                    return true;
                 }
                 let Some(target) = values[0].as_str() else {
-                    return;
+                    return true;
                 };
                 self.context()
                     .send_to_session(target, "custom", Some(values[1].clone()), false);
             }
             "command" => {
                 let Some(values) = data.as_array() else {
-                    return;
+                    return true;
                 };
                 let Some(name) = values.first().and_then(Value::as_str) else {
-                    return;
+                    return true;
                 };
                 match name {
                     "roll" => {
@@ -943,8 +948,9 @@ impl Room for GameRoom {
                     _ => self.send_alert(client, "Unknown command."),
                 }
             }
-            _ => {}
+            _ => return false,
         }
+        true
     }
 
     fn max_clients(&self) -> usize {
