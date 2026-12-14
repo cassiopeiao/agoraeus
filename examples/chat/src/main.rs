@@ -1,5 +1,5 @@
 use agoraeus_axum::Server;
-use agoraeus_core::{Client, InputFrame, MessageType, RequestOutcome, Room, Value};
+use agoraeus_core::{Client, InputFrame, MessageType, RequestOutcome, Room, Value, async_trait};
 use agoraeus_schema::{ArraySchema, MapSchema, Schema, SchemaMap, SchemaType, SetSchema};
 
 #[derive(Schema, Clone)]
@@ -130,6 +130,7 @@ impl ChatRoom {
     }
 }
 
+#[async_trait]
 impl Room for ChatRoom {
     fn state(&mut self) -> &mut dyn Schema {
         &mut self.state

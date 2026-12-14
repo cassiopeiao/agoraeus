@@ -1,4 +1,4 @@
-use agoraeus_core::{Client, JoinError, MessageType, Room, Value};
+use agoraeus_core::{Client, JoinError, MessageType, Room, Value, async_trait};
 use agoraeus_h3_axum::H3Server;
 use agoraeus_schema::{ArraySchema, Schema};
 
@@ -11,6 +11,7 @@ struct Chat {
     state: ChatState,
 }
 
+#[async_trait]
 impl Room for Chat {
     fn state(&mut self) -> &mut dyn Schema {
         &mut self.state

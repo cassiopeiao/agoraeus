@@ -1,7 +1,7 @@
 #![cfg(feature = "redis")]
 
 use agoraeus_axum::Server;
-use agoraeus_core::{Client, MessageType, Room};
+use agoraeus_core::{Client, MessageType, Room, async_trait};
 use agoraeus_protocol::msgpack::Value;
 use agoraeus_schema::{ArraySchema, Schema};
 
@@ -24,6 +24,7 @@ impl TestRoom {
     }
 }
 
+#[async_trait]
 impl Room for TestRoom {
     fn state(&mut self) -> &mut dyn Schema {
         &mut self.state

@@ -9,17 +9,17 @@ use uuid::Uuid;
 
 #[cfg(feature = "redis")]
 use crate::redis::RedisBackend;
-use crate::room::{RoomHandle, RoomObject, spawn_room};
+use crate::room::{Room, RoomHandle, spawn_room};
 
 pub trait RoomFactory: Send + Sync + 'static {
-    fn create(&self) -> Box<dyn RoomObject>;
+    fn create(&self) -> Box<dyn Room>;
 }
 
 impl<F> RoomFactory for F
 where
-    F: Fn() -> Box<dyn RoomObject> + Send + Sync + 'static,
+    F: Fn() -> Box<dyn Room> + Send + Sync + 'static,
 {
-    fn create(&self) -> Box<dyn RoomObject> {
+    fn create(&self) -> Box<dyn Room> {
         self()
     }
 }
@@ -233,7 +233,7 @@ impl MatchMaker {
 
     pub fn define<F>(&self, name: impl Into<String>, factory: F)
     where
-        F: Fn() -> Box<dyn RoomObject> + Send + Sync + 'static,
+        F: Fn() -> Box<dyn Room> + Send + Sync + 'static,
     {
         self.handlers
             .write()

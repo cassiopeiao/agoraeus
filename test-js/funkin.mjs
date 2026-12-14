@@ -1,7 +1,7 @@
 import { Client } from "@colyseus/sdk";
 
 const client = new Client("ws://127.0.0.1:2570");
-const room = await client.joinOrCreate("game", {
+const room = await client.joinOrCreate("room", {
   name: "Tester",
   protocol: 11,
   hue: 123,

@@ -58,7 +58,7 @@ pub mod h3 {
 pub mod prelude {
     pub use crate::core::{
         Client, ClientInfo, JoinError, MessageType, RequestError, RequestOutcome, Room,
-        RoomContext, RoomControl, Value,
+        RoomContext, RoomControl, Value, async_trait,
     };
     pub use crate::schema::{Schema, SchemaType};
 

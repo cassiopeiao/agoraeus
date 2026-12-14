@@ -17,6 +17,7 @@ pub mod room;
 
 pub use agoraeus_protocol::MessageType;
 pub use agoraeus_protocol::msgpack::Value;
+pub use async_trait::async_trait;
 pub use client::{Client, Outbound};
 pub use input::{InputBuffer, InputDecoder, InputFrame, InputOptions, InputValue};
 pub use matchmaker::{
@@ -26,5 +27,5 @@ pub use matchmaker::{
 pub use redis::{RedisBackend, RedisError};
 pub use room::{
     ClientInfo, JoinError, RequestError, RequestOutcome, Room, RoomContext, RoomControl,
-    RoomHandle, RoomObject, spawn_room,
+    RoomHandle, spawn_room,
 };

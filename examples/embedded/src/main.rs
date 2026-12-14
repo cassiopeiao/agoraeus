@@ -1,5 +1,5 @@
 use agoraeus_axum::Server;
-use agoraeus_core::{Client, MessageType, Room, Value};
+use agoraeus_core::{Client, MessageType, Room, Value, async_trait};
 use agoraeus_schema::Schema;
 use axum::Router;
 use axum::routing::get;
@@ -21,6 +21,7 @@ impl CounterRoom {
     }
 }
 
+#[async_trait]
 impl Room for CounterRoom {
     fn state(&mut self) -> &mut dyn Schema {
         &mut self.state

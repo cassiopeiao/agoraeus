@@ -183,7 +183,7 @@ lifecycle model. The actor awaits each hook before processing the next command f
 slow hook delays that room's queue; other rooms keep running. `on_message`, `on_message_bytes`,
 and `on_request` are also async; the actor still processes one command at a time, so handler code
 can await database/HTTP work without interleaving with other commands for the same room.
-`Room::validate_message` runs before `on_message`; returning `Err` closes that client with
+`Room::on_message_sync` runs before the async `on_message`; if it returns `true` the async message hook is skipped, which is useful for cheap hot-path commands. `Room::validate_message` also runs before `on_message`; returning `Err` closes that client with
 `WITH_ERROR` (4002), mirroring Colyseus message validators. `on_update` remains synchronous and runs
 on the patch tick. `on_dispose` runs once when the room
 task stops. Inside hooks, `Client` exposes `session_id`, `auth`, and `reconnection_token`, matching

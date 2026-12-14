@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use agoraeus::core::{Client, JoinError, MessageType, Room, RoomContext, Value};
+use agoraeus::core::{Client, JoinError, MessageType, Room, RoomContext, Value, async_trait};
 use agoraeus::schema::Schema;
 use serde_json::json;
 
@@ -71,7 +71,7 @@ impl GameRoom {
     }
 
     fn broadcast_log(&self, text: impl Into<String>) {
-        self.context().broadcast_after_patch("log", log_value(text));
+        self.context().broadcast("log", log_value(text));
     }
 
     fn send_alert(&self, client: &Client, text: &str) {
@@ -255,6 +255,7 @@ impl GameRoom {
     }
 }
 
+#[async_trait]
 impl Room for GameRoom {
     fn state(&mut self) -> &mut dyn Schema {
         &mut self.state
@@ -403,7 +404,8 @@ impl Room for GameRoom {
         );
         self.update_metadata();
 
-        self.broadcast_log(format!("{name} has joined the room!"));
+        self.context()
+            .broadcast_after_patch("log", log_value(format!("{name} has joined the room!")));
         self.context().send_to(client, "checkChart", None, true);
 
         // The original sends `checkChart` once after the join patch and again

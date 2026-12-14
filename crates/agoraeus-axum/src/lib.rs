@@ -85,7 +85,7 @@ impl Server {
 
     pub fn define<F>(&self, name: impl Into<String>, factory: F) -> &Self
     where
-        F: Fn() -> Box<dyn agoraeus_core::RoomObject> + Send + Sync + 'static,
+        F: Fn() -> Box<dyn agoraeus_core::Room> + Send + Sync + 'static,
     {
         self.matchmaker.define(name, factory);
         self
@@ -498,6 +498,7 @@ mod tests {
     use agoraeus_client::RoomEvent;
     use agoraeus_core::{
         Client as RoomClient, InputFrame, MessageType, RequestOutcome, Room, RoomContext,
+        async_trait,
     };
     use agoraeus_schema::{ArraySchema, MapSchema, Schema, SchemaType};
     use std::time::Duration;
@@ -526,6 +527,7 @@ mod tests {
         }
     }
 
+    #[async_trait]
     impl Room for PanicCreateRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -550,6 +552,7 @@ mod tests {
         }
     }
 
+    #[async_trait]
     impl Room for PanicJoinRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -575,6 +578,7 @@ mod tests {
         }
     }
 
+    #[async_trait]
     impl Room for CustomIdRoom {
         fn state(&mut self) -> &mut dyn Schema {
             panic!("custom id room has no state")
@@ -639,6 +643,7 @@ mod tests {
         }
     }
 
+    #[async_trait]
     impl Room for ContextRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -719,6 +724,7 @@ mod tests {
         }
     }
 
+    #[async_trait]
     impl Room for GraceRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -763,6 +769,7 @@ mod tests {
         }
     }
 
+    #[async_trait]
     impl Room for TestRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -792,13 +799,29 @@ mod tests {
             });
         }
 
+        fn on_message_sync(
+            &mut self,
+            client: &RoomClient,
+            message_type: &MessageType,
+            _data: &Value,
+        ) -> bool {
+            if message_type == &MessageType::String("sync_only".into()) {
+                client.send("sync_ack", &Value::Nil);
+                true
+            } else {
+                false
+            }
+        }
+
         async fn on_message(
             &mut self,
-            _client: &RoomClient,
+            client: &RoomClient,
             message_type: &MessageType,
             data: &Value,
         ) {
-            if message_type == &MessageType::String("add".into()) {
+            if message_type == &MessageType::String("sync_only".into()) {
+                client.send("async_ack", &Value::Nil);
+            } else if message_type == &MessageType::String("add".into()) {
                 if let Some(text) = data.get("text").and_then(Value::as_str) {
                     self.state.items.push(Item {
                         text: text.to_string(),
@@ -884,6 +907,7 @@ mod tests {
         }
     }
 
+    #[async_trait]
     impl Room for ControlRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -904,6 +928,7 @@ mod tests {
         state: TestState,
     }
 
+    #[async_trait]
     impl Room for NoReconnectRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -1152,6 +1177,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn on_message_sync_short_circuits_async_hook() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = Server::new();
+        server.define("test", || Box::new(TestRoom::new()));
+        tokio::spawn(async move {
+            let _ = server.listen_on(listener).await;
+        });
+
+        let client = agoraeus_client::Client::new(format!("http://{addr}"));
+        let mut room = client
+            .join_or_create("test", Value::Map(Vec::new()))
+            .await
+            .unwrap();
+        room.send("sync_only", &Value::Nil).await.unwrap();
+
+        let mut saw_sync = false;
+        let mut saw_async = false;
+        for _ in 0..10 {
+            match tokio::time::timeout(Duration::from_millis(100), room.next_event()).await {
+                Ok(Ok(Some(RoomEvent::Message { message_type, .. }))) => {
+                    if message_type == MessageType::String("sync_ack".into()) {
+                        saw_sync = true;
+                    }
+                    if message_type == MessageType::String("async_ack".into()) {
+                        saw_async = true;
+                    }
+                }
+                Ok(Ok(Some(_))) => continue,
+                Ok(Ok(None)) | Err(_) => break,
+                Ok(Err(error)) => panic!("client error: {error}"),
+            }
+        }
+        assert!(saw_sync);
+        assert!(
+            !saw_async,
+            "async on_message must be skipped when sync returns true"
+        );
+        room.leave().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn nested_schema_message_is_decoded() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1288,6 +1355,7 @@ mod tests {
         }
     }
 
+    #[async_trait]
     impl Room for UnlistedRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state
@@ -1626,6 +1694,7 @@ mod tests {
         state: TestState,
     }
 
+    #[async_trait]
     impl Room for AuthRoom {
         fn state(&mut self) -> &mut dyn Schema {
             &mut self.state

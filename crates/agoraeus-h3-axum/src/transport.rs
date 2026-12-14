@@ -141,7 +141,7 @@ impl H3Server {
 
     pub fn define<F>(&self, name: impl Into<String>, factory: F) -> &Self
     where
-        F: Fn() -> Box<dyn agoraeus_core::RoomObject> + Send + Sync + 'static,
+        F: Fn() -> Box<dyn agoraeus_core::Room> + Send + Sync + 'static,
     {
         self.inner.define(name, factory);
         self
